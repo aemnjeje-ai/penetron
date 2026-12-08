@@ -668,7 +668,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <button class="btn btn-gold btn-full" onclick="attemptLogin()" style="margin-top:22px;padding:14px;font-size:14px">دخول</button>
 
     <div style="font-size:10.5px;color:var(--text2);margin-top:26px;padding-top:18px;border-top:var(--rule);line-height:1.7">
-      هذا الدخول لتنظيم الواجهة وتوزيع الصلاحيات، وليس حماية أمنية كاملة للبيانات.
+      الدخول يتم عبر خادم Supabase، ولا تُقرأ بيانات المنظومة قبل تسجيل الدخول.
     </div>
   </div>
 </div>
@@ -687,6 +687,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <button id="thu-btn" class="btn btn-sm" onclick="thuOpen()" title="كاش الخميس: المبلغ المطلوب لرواتب وأجور هذا الخميس" style="display:none;background:#F8981C;color:#fff;border:0;font-weight:800;padding:6px 12px"><svg class="ic"><use href="#i-wallet"/></svg> <span id="thu-btn-txt">كاش الخميس</span></button>
     <button class="btn btn-sm" onclick="exportFullDbBackup()" title="تنزيل نسخة احتياطية كملف (Ctrl+Shift+S)" style="background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.25);padding:5px 10px"><svg class="ic"><use href="#i-download"/></svg> </button>
     <div id="current-user-badge" style="background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:5px 12px;font-size:12px;font-weight:700;color:#fff;display:flex;align-items:center;gap:8px"></div>
+    <button class="btn btn-sm" onclick="changeMyPassword()" title="تغيير كلمة المرور" style="background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.2)">🔑</button>
     <button class="btn btn-red btn-sm" onclick="logout()">خروج</button>
   </div>
 </div>
@@ -2684,7 +2685,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div class="fg fg2">
       <div class="field"><label>الاسم الكامل *</label><input type="text" id="u-name" placeholder="اسم الموظف"></div>
       <div class="field"><label>اسم المستخدم *</label><input type="text" id="u-username" placeholder="بدون مسافات"></div>
-      <div class="field"><label>كلمة المرور *</label><input type="text" id="u-password" placeholder="كلمة مرور بسيطة"></div>
+      <div class="field"><label>بريد الحساب في Supabase</label><input type="text" id="u-email" placeholder="اتركه فارغاً لاستخدام اسم_المستخدم@penetron.local" dir="ltr"></div>
       <div class="field"><label>الدور</label>
         <select id="u-role" onchange="toggleUserSectionsField()">
           <option value="admin">مدير (كل الصلاحيات + إدارة المستخدمين)</option>
@@ -2692,6 +2693,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
         </select>
       </div>
     </div>
+    <div class="alert al-warning" style="margin-top:14px;font-size:11.5px">⚠️ الأقسام والقيود هنا تنظّم الواجهة فقط. أي حساب يدخل المنظومة يستطيع تقنياً الوصول لكل البيانات، بما فيها الرواتب والمحاسبة. إخفاء المحاسبة عن الموظف هنا لا يمنعه تقنياً من قراءتها.</div>
     <div class="field" style="margin-top:14px" id="u-perm-field">
       <label>قيود إضافية على هذا المستخدم</label>
       <div style="display:grid;grid-template-columns:1fr;gap:6px;margin-top:8px" id="u-perm-checkboxes"></div>
@@ -2953,10 +2955,20 @@ let cloudSaveTimer = null;      // debounce timer for auto-save
 let lastCloudVersion = 0;       // version stamp to detect remote changes
 let suppressNextRealtime = false; // avoid reacting to our own writes
 
+// Accounts live in Supabase Auth. A plain username signs in as <username>@AUTH_EMAIL_DOMAIN; a full e-mail is used as typed.
+const AUTH_EMAIL_DOMAIN = 'penetron.local';
+function authEmailFor(login) {
+  const v = String(login || '').trim().toLowerCase();
+  return v.includes('@') ? v : v + '@' + AUTH_EMAIL_DOMAIN;
+}
 function initSupabase() {
   if (typeof supabase === 'undefined') return false;
   if (!sb) sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   return true;
+}
+async function currentSession() {
+  if (!initSupabase()) return null;
+  try { const { data, error } = await sb.auth.getSession(); if (error) return null; return data && data.session || null; } catch (e) { return null; }
 }
 
 function setCloudStatus(state, detail) {
@@ -2977,6 +2989,7 @@ function setCloudStatus(state, detail) {
 
 async function cloudConnect(silent) {
   if (!initSupabase()) { if(!silent) alert('⚠️ لم تُحمَّل مكتبة السحابة بعد — حدّث الصفحة وحاول مجدداً'); return false; }
+  if (!(await currentSession())) { setCloudStatus('off', 'سجّل الدخول أولاً'); if (!silent) alert('⚠️ سجّل الدخول أولاً'); return false; }
   setCloudStatus('syncing', 'جاري الاتصال...');
   try {
     const { error } = await sb.from('workspace').select('id').limit(1);
@@ -3691,9 +3704,7 @@ function ensureDbShape() {
   if (!Array.isArray(db.users)) db.users = []; if (!Array.isArray(db.supplierPayments)) db.supplierPayments = []; if (!Array.isArray(db.estimates)) db.estimates = [];
   if (!Array.isArray(db.activityLog)) db.activityLog = [];
   if (!Array.isArray(db.advances)) db.advances = [];
-  if (db.users.length === 0) {
-    db.users.push({ id: Date.now(), name:'المدير العام', username:'admin', password:'admin123', mustChange:true, role:'admin', sections:['all'] });
-  }
+  // No default admin/admin123 account any more: the first Supabase account that signs in to an empty list becomes the admin (see afterAuth).
   if (!db.exchangeRate) db.exchangeRate = 5.0;
   if (!db.cashOpening) db.cashOpening = 0;
 }
@@ -4185,42 +4196,97 @@ function setExchangeRate() {
 // NAV
 // ═══════════════════════════════════════
 // ═══════════════════════════════════════
-// LOGIN / PERMISSIONS (UI organization only — not real security)
+// LOGIN (Supabase Auth) / PERMISSIONS (section permissions are UI-only until the data is split per section)
 // ═══════════════════════════════════════
 let currentUser = null;
 
 var loginFails = {};
 async function attemptLogin() {
-  const username = document.getElementById('login-username').value.trim();
+  const login = document.getElementById('login-username').value.trim();
   const password = document.getElementById('login-password').value;
   const errEl = document.getElementById('login-error'), now = Date.now();
-  const f = loginFails[username] || { n: 0, until: 0 };
-  if (f.until > now) { errEl.textContent = `محاولات كثيرة خاطئة — انتظر ${Math.ceil((f.until - now) / 1000)} ثانية`; errEl.classList.remove('hidden'); return; }
-  const user = db.users.find(u => u.username === username);
-  let ok = false;
-  try { ok = !!user && await pwVerify(user, password); } catch (e) { console.error(e); }
-  if (!ok) {
-    f.n++; if (f.n >= 5) { f.until = now + 30000; f.n = 0; }
-    loginFails[username] = f;
-    errEl.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة'; errEl.classList.remove('hidden');
+  const showErr = (msg, cls) => { errEl.className = 'alert ' + (cls || 'al-danger'); errEl.textContent = msg; errEl.classList.remove('hidden'); };
+  const f = loginFails[login] || { n: 0, until: 0 };
+  if (f.until > now) { showErr(`محاولات كثيرة خاطئة — انتظر ${Math.ceil((f.until - now) / 1000)} ثانية`); return; }
+  if (!login || !password) { showErr('أدخل اسم المستخدم وكلمة المرور'); return; }
+  if (!initSupabase()) { showErr('⚠️ تعذّر تحميل مكتبة الدخول — تحقق من الإنترنت ثم حدّث الصفحة', 'al-warning'); return; }
+  showErr('⏳ جاري التحقق...', 'al-info');
+  let res;
+  try { res = await sb.auth.signInWithPassword({ email: authEmailFor(login), password }); } catch (e) { res = { error: e }; }
+  if (res.error || !res.data || !res.data.session) {
+    const msg = String((res.error && res.error.message) || '');
+    if (/invalid login|invalid credentials|email not confirmed/i.test(msg) || !msg) {
+      f.n++; if (f.n >= 5) { f.until = now + 30000; f.n = 0; }
+      loginFails[login] = f;
+      showErr('اسم المستخدم أو كلمة المرور غير صحيحة');
+    } else showErr('⚠️ تعذّر الاتصال بخادم الدخول: ' + msg, 'al-warning');
     return;
   }
-  delete loginFails[username];
-  errEl.classList.add('hidden');
-  try { await pwMigrateAll(); } catch (e) { console.error('password migration failed', e); }
+  delete loginFails[login];
+  document.getElementById('login-password').value = '';
+  await afterAuth(res.data.session);
+}
+
+// Called once Supabase has a session: load the shared data, then map the account to a user of the system.
+async function afterAuth(session) {
+  const errEl = document.getElementById('login-error');
+  if (errEl) { errEl.className = 'alert al-info'; errEl.textContent = '⏳ جاري تحميل بيانات المنظومة من السحابة...'; }
+  const ok = await cloudConnect(true);
+  if (ok) await cloudPull(false);
+  updateCloudButtons();
+  scrubStoredPasswords();
+  const email = String(session.user && session.user.email || '').toLowerCase();
+  const local = email.endsWith('@' + AUTH_EMAIL_DOMAIN) ? email.slice(0, -(AUTH_EMAIL_DOMAIN.length + 1)) : '';
+  let user = db.users.find(u => u.email && String(u.email).toLowerCase() === email)
+          || (local && db.users.find(u => String(u.username || '').toLowerCase() === local));
+  if (!user && db.users.length === 0) {               // a brand-new system: the first account in becomes the admin
+    user = { id: Date.now(), name: local || email, username: local || email, email: local ? undefined : email, role: 'admin', sections: ['all'] };
+    if (!user.email) delete user.email;
+    db.users.push(user);
+  }
+  if (!user) {
+    try { await sb.auth.signOut(); } catch (e) {}
+    cloudMode = false;
+    if (errEl) { errEl.className = 'alert al-danger'; errEl.textContent = 'هذا الحساب غير مضاف في قائمة مستخدمي المنظومة — اطلب من المدير إضافته'; }
+    document.getElementById('login-screen').style.display = 'flex';
+    return false;
+  }
+  if (errEl) { errEl.className = 'alert al-danger hidden'; errEl.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة'; }
   try { repairItemUnits(); } catch (e) { console.error('unit repair failed', e); }
   try { repairCreditSalesAR(); } catch (e) { console.error('credit-sale repair failed', e); }   // before currentUser is set, so a read-only account can still trigger it
-  if (user.mustChange) { await pwForceChange(user); save(); }
   currentUser = user;
   sessionStorage.setItem('bant_current_user_id', String(user.id));
   logActivity('تسجيل دخول'); save();
   document.getElementById('login-screen').style.display = 'none';
   applyUserPermissions();
   refreshAll();
+  return true;
 }
 
-function logout() {
+// Passwords are checked by Supabase now: the old hashes (and any plain text) must leave the shared data.
+function scrubStoredPasswords() {
+  let n = 0;
+  (db.users || []).forEach(u => { ['password', 'pwh', 'weak', 'mustChange'].forEach(k => { if (k in u) { delete u[k]; n++; } }); });
+  if (n) { logActivity('حذف كلمات المرور القديمة من البيانات المشتركة', 'الدخول صار عبر Supabase'); save(); }
+  return n;
+}
+
+async function changeMyPassword() {
+  if (!(await currentSession())) { alert('سجّل الدخول عبر الإنترنت أولاً'); return; }
+  const p = prompt('كلمة المرور الجديدة (8 أحرف على الأقل):'); if (p === null) return;
+  if (p.length < 8) { alert('كلمة المرور 8 أحرف على الأقل'); return; }
+  const { error } = await sb.auth.updateUser({ password: p });
+  if (error) { alert('⚠️ لم تُغيَّر كلمة المرور\n' + error.message); return; }
+  logActivity('تغيير كلمة المرور'); save();
+  alert('✅ تم تغيير كلمة المرور');
+}
+
+async function logout() {
   logActivity('تسجيل خروج'); save();
+  try { if (cloudMode && !syncPaused && syncState.dirty) { clearTimeout(cloudSaveTimer); await cloudPush(false); } } catch (e) {}
+  if (sb) { try { sb.removeAllChannels(); } catch (e) {} try { await sb.auth.signOut(); } catch (e) {} }
+  cloudMode = false; updateCloudButtons();
+  setCloudStatus('off', 'سجّل الدخول للاتصال بالسحابة');
   currentUser = null;
   sessionStorage.removeItem('bant_current_user_id');
   document.getElementById('login-username').value = '';
@@ -4303,8 +4369,7 @@ function openNewUserModal() {
   document.getElementById('u-edit-id').value = '';
   document.getElementById('u-name').value = '';
   document.getElementById('u-username').value = '';
-  document.getElementById('u-password').value = '';
-  document.getElementById('u-password').placeholder = '6 أحرف على الأقل';
+  document.getElementById('u-email').value = '';
   renderUserPerms(null);
   document.getElementById('u-role').value = 'custom';
   renderUserSectionsCheckboxes([]);
@@ -4320,8 +4385,7 @@ function editUser(id) {
   document.getElementById('u-edit-id').value = id;
   document.getElementById('u-name').value = u.name;
   document.getElementById('u-username').value = u.username;
-  document.getElementById('u-password').value = '';
-  document.getElementById('u-password').placeholder = 'اتركها فارغة للإبقاء على كلمة المرور الحالية';
+  document.getElementById('u-email').value = u.email || '';
   renderUserPerms(u);
   document.getElementById('u-role').value = u.role;
   renderUserSectionsCheckboxes(u.sections||[]);
@@ -4334,29 +4398,27 @@ function editUser(id) {
 async function saveUser() {
   const name = document.getElementById('u-name').value.trim();
   const username = document.getElementById('u-username').value.trim();
-  const password = document.getElementById('u-password').value;
+  const email = document.getElementById('u-email').value.trim().toLowerCase();
   const editId = document.getElementById('u-edit-id').value ? parseInt(document.getElementById('u-edit-id').value) : null;
   const cur = editId ? db.users.find(u => u.id === editId) : null;
-  if (!name || !username || (!password && !cur)) { alert('املأ كل الحقول المطلوبة'); return; }
-  if (password && password.length < 6) { alert('كلمة المرور 6 أحرف على الأقل'); return; }
-  if (password === 'admin123') { alert('كلمة المرور هذه معروفة — اختر غيرها'); return; }
+  if (!name || !username) { alert('املأ كل الحقول المطلوبة'); return; }
+  if (email && !/^[^@\s]+@[^@\s]+$/.test(email)) { alert('البريد غير صحيح'); return; }
+  if (!email && !/^[a-z0-9._-]+$/i.test(username)) { alert('اسم المستخدم بحروف إنجليزية وأرقام فقط، أو اكتب بريد الحساب'); return; }
   if (db.users.some(u => u.username === username && u.id !== editId)) { alert('اسم المستخدم مستخدم بالفعل — اختر اسماً آخر'); return; }
   const role = document.getElementById('u-role').value;
   const sections = role === 'admin' ? ['all'] : getSelectedUserSections();
   const perm = role === 'admin' ? undefined : getSelectedUserPerms();
   const rec = cur || { id: Date.now() };
   Object.assign(rec, { name, username, role, sections });
+  if (email) rec.email = email; else delete rec.email;
   if (perm) rec.perm = perm; else delete rec.perm;
-  if (password) {
-    if (pwCanHash()) { rec.pwh = await pwMake(password); delete rec.password; delete rec.weak; }
-    else { rec.password = password; delete rec.pwh; }
-    delete rec.mustChange;
-  }
+  ['password', 'pwh', 'weak', 'mustChange'].forEach(k => delete rec[k]);
   if (!cur) db.users.push(rec);
   save();
   closeModal('modal-add-user');
   refreshAll();
   if (currentUser && editId === currentUser.id) applyUserPermissions();
+  if (!cur) alert(`✅ أُضيف المستخدم.\n\nخطوة أخيرة لدى المدير في لوحة Supabase:\n1) Authentication ← Users ← Add user بالبريد:\n${email || authEmailFor(username)}\nوكلمة مرور، مع تفعيل Auto Confirm.\n2) أضفه لجدول app_members (انظر دليل الأمان في المستودع).`);
 }
 
 function deleteUser(id) {
@@ -12058,7 +12120,6 @@ function restoreFullDbBackup(file) {
       if (!Array.isArray(db.employees)) db.employees = [];
       if (!Array.isArray(db.salaryPayments)) db.salaryPayments = [];
       if (!Array.isArray(db.users)) db.users = []; if (!Array.isArray(db.supplierPayments)) db.supplierPayments = []; if (!Array.isArray(db.estimates)) db.estimates = [];
-      if (db.users.length === 0) db.users.push({ id: Date.now(), name:'المدير العام', username:'admin', password:'admin123', mustChange:true, role:'admin', sections:['all'] });
       if (!db.exchangeRate) db.exchangeRate = 5.0;
       if (!db.cashOpening) db.cashOpening = 0;
       if (typeof seedBiscuitCatalog === 'function') { seedBiscuitCatalog(); seedPenetronCatalog(); }
@@ -12233,7 +12294,6 @@ async function loadFromGoogleDrive() {
     if (!Array.isArray(db.employees)) db.employees = [];
     if (!Array.isArray(db.salaryPayments)) db.salaryPayments = [];
     if (!Array.isArray(db.users)) db.users = []; if (!Array.isArray(db.supplierPayments)) db.supplierPayments = []; if (!Array.isArray(db.estimates)) db.estimates = [];
-    if (db.users.length === 0) db.users.push({ id: Date.now(), name:'المدير العام', username:'admin', password:'admin123', mustChange:true, role:'admin', sections:['all'] });
     if (!db.exchangeRate) db.exchangeRate = 5.0;
     if (!db.cashOpening) db.cashOpening = 0;
     save();
@@ -14820,31 +14880,6 @@ function ctlExport() {
   a.download = `سجل_التدقيق_${today()}.csv`; document.body.appendChild(a); a.click(); document.body.removeChild(a);
 }
 
-// ═══════════════════════════════════════
-// كلمات المرور (PBKDF2) — لا يُخزَّن ولا يُرفع نص صريح
-// ═══════════════════════════════════════
-function pwCanHash() { return !!(window.crypto && window.crypto.subtle && window.TextEncoder); }
-const pwHex = b => Array.from(b).map(x => x.toString(16).padStart(2, '0')).join('');
-const pwBytes = h => new Uint8Array((h.match(/../g) || []).map(x => parseInt(x, 16)));
-async function pwDerive(pass, saltHex, iters) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
-  return pwHex(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: pwBytes(saltHex), iterations: iters }, key, 256)));
-}
-async function pwMake(pass) {
-  const salt = pwHex(crypto.getRandomValues(new Uint8Array(16))), it = 150000;
-  return { s: salt, h: await pwDerive(pass, salt, it), it, v: 1 };
-}
-async function pwVerify(u, pass) {
-  if (u.pwh) {
-    if (!pwCanHash()) return false;
-    const h = await pwDerive(pass, u.pwh.s, u.pwh.it || 150000), a = u.pwh.h;
-    if (h.length !== a.length) return false;
-    let d = 0; for (let i = 0; i < h.length; i++) d |= h.charCodeAt(i) ^ a.charCodeAt(i);
-    return d === 0;
-  }
-  return typeof u.password === 'string' && u.password === pass;
-}
-// One-time: replace every stored plain-text password with a salted hash (the people who know them keep using them unchanged).
 function repairItemUnits() {
   const known = { 'PENESEAL FH-PS':'دلة 19 لتر', 'PENETRON PU-350 - Black - 600G':'خرطوشة 600' };
   const hist = {};
@@ -14855,29 +14890,6 @@ function repairItemUnits() {
   if (n) { save(); console.log('repairItemUnits: fixed', n); }
   return n;
 }
-async function pwMigrateAll() {
-  if (!pwCanHash()) return 0;
-  let n = 0;
-  for (const u of (db.users || [])) {
-    if (typeof u.password === 'string' && !u.pwh) {
-      if (u.password.length < 6 || u.password === 'admin123') u.weak = true;
-      u.pwh = await pwMake(u.password); delete u.password; n++;
-    }
-  }
-  if (n) { logActivity('ترحيل كلمات المرور إلى تخزين مُشفَّر', n + ' مستخدم'); save(); }
-  return n;
-}
-async function pwForceChange(user) {
-  let p = '';
-  for (let i = 0; i < 20; i++) {
-    p = prompt(i ? 'كلمة المرور يجب أن تكون 6 أحرف على الأقل ومختلفة عن admin123:' : '🔐 كلمة المرور الحالية افتراضية ومعروفة.\nاختر كلمة مرور جديدة (6 أحرف على الأقل):') || '';
-    if (p.length >= 6 && p !== 'admin123') break; p = '';
-  }
-  if (!p) { alert('لم تُغيَّر كلمة المرور — سيُطلب منك ذلك عند الدخول القادم'); return; }
-  user.pwh = await pwMake(p); delete user.password; delete user.mustChange; delete user.weak;
-  logActivity('تغيير كلمة المرور الافتراضية', user.name);
-}
-
 // ═══════════════════════════════════════
 // قيود الصلاحيات لكل مستخدم: عرض فقط / منع الحذف / منع صرف الرواتب / منع تعديل الموظفين
 // ═══════════════════════════════════════
@@ -15538,38 +15550,19 @@ toggleQuoteMode();
 refreshAll();
 initGoogleDriveClient();
 
-// ── Startup: fetch the shared workspace BEFORE the login screen ──
-// User accounts live in the cloud, so a new device must load them first.
+// ── Startup: nothing is read from the cloud until Supabase has a signed-in session ──
 (async function bootstrap(attempt) {
   attempt = attempt || 0;
-  const loginScreen = document.getElementById('login-screen');
-  const isNewDevice = !localStorage.getItem('bant_unified_v1');
-
   if (typeof supabase === 'undefined') {
     if (attempt < 30) { setTimeout(()=>bootstrap(attempt+1), 300); return; }
-    // Library never loaded — carry on offline
+    // Library never loaded — same-tab reload keeps working on this device's copy; a new sign-in needs the internet
     checkLoginOnLoad(); updateCloudButtons(); return;
   }
-
-  if (loginScreen && isNewDevice) {
-    loginScreen.style.display = 'flex';
-    const err = document.getElementById('login-error');
-    if (err) { err.className = 'alert al-info'; err.textContent = '⏳ جاري تحميل بيانات المنظومة من السحابة...'; }
-  }
-
-  const ok = await cloudConnect(true);
-  if (ok) await cloudPull(false);   // brings users, projects, everything
+  const session = await currentSession();
+  if (session) { await afterAuth(session); return; }
+  sessionStorage.removeItem('bant_current_user_id');
   updateCloudButtons();
-
-  const err = document.getElementById('login-error');
-  if (err) {
-    if (ok) { err.className = 'alert al-danger hidden'; err.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة'; }
-    else if (isNewDevice) {
-      err.className = 'alert al-warning';
-      err.textContent = '⚠️ تعذّر الاتصال بالسحابة — تحقق من الإنترنت ثم حدّث الصفحة';
-    }
-  }
-  checkLoginOnLoad();
+  document.getElementById('login-screen').style.display = 'flex';
 })();
 </script>
 </body>
