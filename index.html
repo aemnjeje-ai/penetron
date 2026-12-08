@@ -661,7 +661,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 51-ج</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 52</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -1242,8 +1242,9 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
         <div class="field"><label>اسم العميل *</label><input type="text" list="sale-customers-datalist" id="sl-customer-name" placeholder="اختر عميلاً سابقاً أو اكتب اسماً جديداً" onchange="fillCustomerFromName(this.value)"><datalist id="sale-customers-datalist"></datalist></div>
         <div class="field"><label>رقم الهاتف</label><input type="tel" id="sl-customer-phone" placeholder="09xxxxxxxx"></div>
         <div class="field"><label>طريقة الدفع</label>
-          <select id="sl-payment-type" onchange="togglePaymentFields()">
-            <option value="نقداً">نقداً</option>
+          <select id="sl-payment-type" onchange="togglePaymentFields()" required>
+            <option value="">— اختر: نقداً أم آجل؟ —</option>
+            <option value="نقداً">نقداً (قبضت الثمن كاملاً الآن)</option>
             <option value="آجل">آجل (دين)</option>
           </select>
         </div>
@@ -4233,7 +4234,8 @@ async function afterAuth(session) {
     return false;
   }
   if (errEl) { errEl.className = 'alert al-danger hidden'; errEl.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة'; }
-  try { repairItemUnits(); } catch (e) { console.error('unit repair failed', e); }   // before currentUser is set, so a read-only account can still trigger it
+  try { repairItemUnits(); } catch (e) { console.error('unit repair failed', e); }
+  try { repairCreditSalesAR(); } catch (e) { console.error('credit-sale repair failed', e); }   // before currentUser is set, so a read-only account can still trigger it
   currentUser = user;
   sessionStorage.setItem('bant_current_user_id', String(user.id));
   logActivity('تسجيل دخول'); save();
@@ -6738,6 +6740,7 @@ async function saveSale() {
     if (it.qty > avail) { alert(`🔴 الكمية المطلوبة من "${it.item}" (${it.qty}) أكبر من المتوفر (${fmt(avail,1)})`); return; }
   }
 
+  if (!document.getElementById('sl-payment-type').value) { alert('⚠️ اختر طريقة الدفع: نقداً (قبضت الثمن الآن) أم آجل (دين على العميل)'); document.getElementById('sl-payment-type').focus(); return; }
   // Ask where the money received now goes — before anything is changed
   let payAcc = '';
   {
@@ -6748,6 +6751,8 @@ async function saveSale() {
   }
 
   // Validation passed — now safe to reverse old effects (if editing) and apply the new ones
+  let laterCollected = 0;
+  if (editId && oldInvoice) laterCollected = Math.max(0, (oldInvoice.paidNow || 0) - invoiceSaleCash(editId));   // collections recorded later via «دفعة»
   if (editId) {
     reverseInvoiceEffects(editId);
   }
@@ -6790,7 +6795,7 @@ async function saveSale() {
     dueDate: document.getElementById('sl-due-date').value,
     items: JSON.parse(JSON.stringify(validItems)),
     totalCost, totalSale, profit: totalSale-totalCost,
-    paidNow, remaining: totalSale-paidNow,
+    paidNow: paidNow + laterCollected, remaining: Math.max(0, totalSale - paidNow - laterCollected),
     notes: document.getElementById('sl-notes').value.trim()
   };
   if (payAcc) invoice.payAccount = payAcc;
@@ -6816,9 +6821,15 @@ async function saveSale() {
     addJournalEntry(`بيع - ${customerName}`, payAcc || ACC_BANK, 'إيرادات مبيعات مباشرة', paidNow, date, `فاتورة #${String(invoice.id).slice(-4)}`);
     db.journal[db.journal.length-1].invoiceId = invoice.id;
   }
+  // The unpaid part is still a sale: book it as money the customer owes (collected later from «دفعة» → credits ذمم عملاء)
+  if (totalSale - paidNow > 0.005) {
+    addJournalEntry(`بيع آجل - ${customerName}`, 'ذمم عملاء', 'إيرادات مبيعات مباشرة', Math.round((totalSale - paidNow) * 100) / 100, date, `فاتورة #${String(invoice.id).slice(-4)} — دين على العميل`);
+    Object.assign(db.journal[db.journal.length-1], { invoiceId: invoice.id, arSale: true });
+  }
 
   save();
   ['sl-customer-name','sl-customer-phone','sl-project','sl-notes'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('sl-payment-type').value = ''; document.getElementById('sl-paid-now').value = 0; togglePaymentFields();
   document.getElementById('sl-paid-now').value='0';
   document.getElementById('sl-edit-id').value='';
   document.getElementById('sl-edit-banner').classList.add('hidden');
@@ -6841,7 +6852,7 @@ function editInvoice(id) {
   document.getElementById('sl-date').value = inv.date;
   document.getElementById('sl-project').value = inv.project||'';
   document.getElementById('sl-notes').value = inv.notes||'';
-  document.getElementById('sl-paid-now').value = inv.paidNow;
+  document.getElementById('sl-paid-now').value = Math.round(invoiceSaleCash(id) * 100) / 100;   // paid at sale time; later collections are kept separately
   document.getElementById('sl-due-date').value = inv.dueDate||'';
   togglePaymentFields();
   saleItems = JSON.parse(JSON.stringify(inv.items));
@@ -6864,6 +6875,28 @@ function cancelSaleEdit() {
   document.getElementById('sl-save-btn').innerHTML = '<svg class="ic"><use href="#i-check"/></svg> حفظ الفاتورة (يخصم من المخزون فوراً)';
   saleItems = [{item:'',qty:1,unit:'',cost:0,price:0}];
   renderSaleItems();
+}
+
+// Cash actually received when the invoice was saved (not later collections).
+function invoiceSaleCash(id) {
+  return (db.journal || []).filter(e => e.invoiceId === id && (e.debit === ACC_CASH || e.debit === ACC_BANK)).reduce((t, e) => t + (+e.amount || 0), 0);
+}
+// One-off: credit sales saved before this fix booked no revenue/receivable — add it (dated on the sale), so that
+// collecting the debt (Dr cash / Cr ذمم عملاء) no longer drives ذمم عملاء negative and the revenue shows in the reports.
+function repairCreditSalesAR() {
+  let n = 0;
+  (db.invoices || []).forEach(inv => {
+    if (db.journal.some(e => e.invoiceId === inv.id && e.arSale)) return;
+    const hasTagged = db.journal.some(e => e.invoiceId === inv.id);
+    if (!hasTagged && (inv.paidNow || 0) >= (inv.totalSale || 0) - 0.005) return;   // old cash sale without tags
+    const ar = Math.round(((inv.totalSale || 0) - invoiceSaleCash(inv.id)) * 100) / 100;
+    if (ar <= 0.005) return;
+    addJournalEntry(`بيع آجل - ${inv.customerName}`, 'ذمم عملاء', 'إيرادات مبيعات مباشرة', ar, inv.date, `فاتورة #${String(inv.id).slice(-4)} — دين على العميل (تصحيح تلقائي)`);
+    Object.assign(db.journal[db.journal.length-1], { invoiceId: inv.id, arSale: true });
+    n++;
+  });
+  if (n) { logActivity('تصحيح المبيعات الآجلة', `أُضيف قيد ذمم عملاء لـ ${n} فاتورة آجلة قديمة`); save(); }
+  return n;
 }
 
 function reverseInvoiceEffects(id) {
@@ -7023,6 +7056,13 @@ async function saveSalesReturn() {
     addJournalEntry(`مرتجع مبيعات - ${inv.customerName}`, 'مرتجعات مبيعات', refundAcc, totalReturned, date, `مرتجع #${String(ret.id).slice(-4)}`);
     db.journal[db.journal.length-1].returnId = ret.id;
     inv.paidNow = Math.max(0, inv.paidNow - totalReturned);
+  } else {
+    // No cash back: the return cancels part of what the customer owes
+    const cut = Math.min(totalReturned, Math.max(0, inv.remaining || 0));
+    if (cut > 0.005) {
+      addJournalEntry(`مرتجع مبيعات آجل - ${inv.customerName}`, 'مرتجعات مبيعات', 'ذمم عملاء', Math.round(cut * 100) / 100, date, `مرتجع #${String(ret.id).slice(-4)} — خصم من دين العميل`);
+      db.journal[db.journal.length-1].returnId = ret.id;
+    }
   }
   // Reduce the invoice's outstanding balance either way
   inv.totalSale = Math.max(0, inv.totalSale - totalReturned);
@@ -7134,7 +7174,8 @@ function getCustomerBalances() {
     map[inv.customerName].invoiceCount++;
     if (inv.customerPhone) map[inv.customerName].phone = inv.customerPhone;
   });
-  db.payments.forEach(p=>{ if(map[p.customerName]) map[p.customerName].totalPaid += p.amount; });
+  // A collection is already added into the invoices' paidNow when it is recorded — count only the part that found no open invoice
+  db.payments.forEach(p=>{ if(map[p.customerName]) map[p.customerName].totalPaid += (+p.unapplied || 0); });
   return Object.values(map).map(c=>({...c, balance: c.totalSale-c.totalPaid, creditLimit: getCustomerCreditLimit(c.name)}));
 }
 
@@ -7317,13 +7358,15 @@ async function savePayment() {
   const payDate = document.getElementById('pay-date').value||today();
   const acc = await askPayAccount(`تحصيل من العميل — ${name}`, amount, 'in');
   if (!acc) return;
-  db.payments.push({ customerName:name, amount, date: payDate, account: acc });
+  const payRec = { customerName:name, amount, date: payDate, account: acc };
+  db.payments.push(payRec);
   let remainingToApply = amount;
-  db.invoices.filter(i=>i.customerName===name && i.remaining>0.01).forEach(inv=>{
+  db.invoices.filter(i=>i.customerName===name && i.remaining>0.01).sort((a,b)=>String(a.date).localeCompare(String(b.date))).forEach(inv=>{
     if (remainingToApply<=0) return;
     const applied = Math.min(inv.remaining, remainingToApply);
     inv.paidNow += applied; inv.remaining -= applied; remainingToApply -= applied;
   });
+  if (remainingToApply > 0.005) payRec.unapplied = Math.round(remainingToApply * 100) / 100;   // paid more than owed → customer credit
   addJournalEntry(`تحصيل دين عميل - ${name}`, acc, 'ذمم عملاء', amount, payDate);
   db.journal[db.journal.length-1].locked = true;
   save(); closeModal('modal-payment'); refreshAll();
@@ -9045,7 +9088,7 @@ const isLiquidAccount = a => LIQUID_ACCOUNTS.includes(String(a||'').trim());
 
 // Balance of one account
 function calcAccountBalance(acc) {
-  const opening = (acc === ACC_CASH) ? (db.cashOpeningCash || 0) : (db.cashOpening || 0);
+  const opening = (acc === ACC_CASH) ? (db.cashOpeningCash || 0) : (acc === ACC_BANK ? (db.cashOpening || 0) : 0);   // opening balances belong to the two money accounts only
   const inflow  = db.journal.filter(e => e.debit  === acc).reduce((s,e)=>s+e.amount, 0);
   const outflow = db.journal.filter(e => e.credit === acc).reduce((s,e)=>s+e.amount, 0);
   return opening + inflow - outflow;
