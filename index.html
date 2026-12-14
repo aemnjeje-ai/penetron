@@ -59,6 +59,7 @@ input,select,textarea,button{font-family:inherit}
 .app-body{display:flex;align-items:flex-start;max-width:1300px;margin:0 auto}
 .sidebar{width:236px;flex-shrink:0;background:var(--white);border-left:var(--rule);height:calc(100vh - var(--hdr-h,64px));max-height:calc(100vh - var(--hdr-h,64px));align-self:flex-start;position:sticky;top:var(--hdr-h,64px);padding:10px 0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .sidebar{padding:14px 10px}
+.nb-grp{font-size:10.5px;font-weight:800;color:#98A2B3;padding:12px 12px 4px;letter-spacing:.2px}
 .nb{display:flex;align-items:center;gap:12px;width:100%;padding:8px 10px;margin:0 0 4px;border:none;border-radius:14px;background:none;font-family:'Cairo',sans-serif;font-size:13.5px;font-weight:600;color:var(--text2);cursor:pointer;text-align:right;transition:background .18s,color .18s,box-shadow .18s}
 .nb:hover{background:var(--gray);color:var(--navy)}
 .nb.active{background:linear-gradient(135deg,var(--navy) 0%,var(--navy2) 100%);color:#fff;font-weight:800;box-shadow:0 6px 16px rgba(15,59,114,.28)}
@@ -71,6 +72,7 @@ input,select,textarea,button{font-family:inherit}
   .app-body{flex-direction:column}
   .sidebar{width:100%;position:static;min-height:auto;height:auto;max-height:none;display:flex;flex-direction:row;overflow-x:auto;border-left:none;border-bottom:2px solid var(--gray2);padding:4px}
   .sidebar{padding:6px 8px;gap:4px}
+  .nb-grp{display:none!important}
   .nb{width:auto;white-space:nowrap;margin:0;padding:6px 12px 6px 10px;font-size:12.5px}
   .nb .nb-icon{width:30px;height:30px;border-radius:9px}
   .nb .nb-icon svg{width:17px;height:17px}
@@ -691,7 +693,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 55-د</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 56</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -708,14 +710,19 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
 <div class="app-body">
 <div class="sidebar">
   <button class="nb active" onclick="showSec('dashboard',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg></span> الرئيسية</button>
+  <div class="nb-grp">البيع</div>
+  <button class="nb" onclick="showSec('crm',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> العملاء والعروض</button>
+  <button class="nb" onclick="showSec('sales',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg></span> المبيعات</button>
+  <div class="nb-grp">التنفيذ</div>
+  <button class="nb" onclick="showSec('projects',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v2z"/><path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/><path d="M4 15v-3a6 6 0 0 1 6-6"/><path d="M14 6a6 6 0 0 1 6 6v3"/></svg></span> المشاريع</button>
+  <button class="nb" onclick="showSec('wages',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg></span> كشف الأجور</button>
+  <div class="nb-grp">المخزون والشراء</div>
   <button class="nb" onclick="showSec('inventory',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 9.4 7.5 4.21"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></span> المخزون</button>
   <button class="nb" onclick="showSec('suppliers',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg></span> المشتريات</button>
-  <button class="nb" onclick="showSec('sales',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg></span> المبيعات</button>
-  <button class="nb" onclick="showSec('crm',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> العملاء والعروض</button>
-  <button class="nb" onclick="showSec('projects',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v2z"/><path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/><path d="M4 15v-3a6 6 0 0 1 6-6"/><path d="M14 6a6 6 0 0 1 6 6v3"/></svg></span> المشاريع</button>
+  <div class="nb-grp">المالية والإدارة</div>
   <button class="nb" onclick="showSec('accounting',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg></span> المحاسبة</button>
-  <button class="nb" onclick="showSec('wages',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg></span> كشف الأجور</button>
   <button class="nb" onclick="showSec('hr',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 2v2"/><path d="M7 22v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"/><path d="M8 2v2"/><circle cx="12" cy="11" r="3"/><rect x="3" y="4" width="18" height="18" rx="2"/></svg></span> الموارد البشرية</button>
+  <div class="nb-grp">النظام</div>
   <button class="nb" onclick="showSec('specs',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg></span> المواصفات الفنية</button>
   <button class="nb" onclick="showSec('backup',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></svg></span> النسخ الاحتياطي</button>
   <button class="nb hidden" id="nav-users" onclick="showSec('users',this)"><span class="nb-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span> المستخدمون</button>
@@ -4390,6 +4397,12 @@ function applyUserPermissions() {
   });
   const usersBtn = document.getElementById('nav-users');
   if (usersBtn) usersBtn.classList.toggle('hidden', currentUser.role!=='admin');
+  // a group heading with no visible section under it is hidden too
+  document.querySelectorAll('.sidebar .nb-grp').forEach(h => {
+    let el = h.nextElementSibling, any = false;
+    while (el && !el.classList.contains('nb-grp')) { if (el.classList.contains('nb') && el.style.display !== 'none' && !el.classList.contains('hidden')) any = true; el = el.nextElementSibling; }
+    h.style.display = any ? '' : 'none';
+  });
 
   // If the currently active section isn't allowed, jump to the first allowed one
   const activeSection = document.querySelector('.section.active');
@@ -6207,7 +6220,7 @@ function editOrder(id) {
   document.getElementById('o-edit-banner').classList.remove('hidden');
   document.getElementById('o-cancel-btn').classList.remove('hidden');
   document.getElementById('o-save-btn').innerHTML = '<svg class="ic"><use href="#i-check"/></svg> حفظ التعديلات (يُعاد ضبط المخزون والصندوق)';
-  showSec('suppliers', document.querySelectorAll('.nb')[2]);
+  showSec('suppliers', mSecBtn('suppliers'));
   document.querySelectorAll('.subsection[data-module="sup"]').forEach(s=>s.classList.remove('active'));
   document.querySelectorAll('.subnav-btn[data-module="sup"]').forEach(b=>b.classList.remove('active'));
   document.getElementById('sub-sup-new').classList.add('active');
@@ -6554,7 +6567,7 @@ function editSalesQuote(id) {
   document.getElementById('qt-edit-banner').classList.remove('hidden');
   document.getElementById('qt-cancel-btn').classList.remove('hidden');
   document.getElementById('qt-save-btn').innerHTML = '<svg class="ic"><use href="#i-check"/></svg> حفظ التعديلات';
-  showSec('sales', document.querySelectorAll('.nb')[3]);
+  showSec('sales', mSecBtn('sales'));
   document.querySelectorAll('.subsection[data-module="sale"]').forEach(s=>s.classList.remove('active'));
   document.querySelectorAll('.subnav-btn[data-module="sale"]').forEach(b=>b.classList.remove('active'));
   document.getElementById('sub-sale-quote-new').classList.add('active');
@@ -6634,7 +6647,7 @@ function convertSalesQuoteToInvoice(id) {
   document.getElementById('sl-notes').value = `محوَّل من عرض سعر #${String(q.id).slice(-4)}`;
   saleItems = JSON.parse(JSON.stringify(q.items));
   renderSaleItems();
-  showSec('sales', document.querySelectorAll('.nb')[3]);
+  showSec('sales', mSecBtn('sales'));
   document.querySelectorAll('.subsection[data-module="sale"]').forEach(s=>s.classList.remove('active'));
   document.querySelectorAll('.subnav-btn[data-module="sale"]').forEach(b=>b.classList.remove('active'));
   document.getElementById('sub-sale-new').classList.add('active');
@@ -6943,7 +6956,7 @@ function editInvoice(id) {
   document.getElementById('sl-edit-banner').classList.remove('hidden');
   document.getElementById('sl-cancel-btn').classList.remove('hidden');
   document.getElementById('sl-save-btn').innerHTML = '<svg class="ic"><use href="#i-check"/></svg> حفظ التعديلات (يُعاد ضبط المخزون والصندوق)';
-  showSec('sales', document.querySelectorAll('.nb')[3]);
+  showSec('sales', mSecBtn('sales'));
   document.querySelectorAll('.subsection[data-module="sale"]').forEach(s=>s.classList.remove('active'));
   document.querySelectorAll('.subnav-btn[data-module="sale"]').forEach(b=>b.classList.remove('active'));
   document.getElementById('sub-sale-new').classList.add('active');
