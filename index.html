@@ -703,7 +703,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 57</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 57-ب</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -2384,7 +2384,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
       <div class="field"><label>المبلغ (د.ل)</label><input type="number" id="d-amount" min="0" step="0.01"></div>
       <div class="field"><label>التاريخ</label><input type="date" id="d-date"></div>
     </div>
-    <div id="d-edit-note" class="alert al-info hidden" style="font-size:11px;margin-top:10px">💡 لا يمكن تعديل المبلغ الأصلي لأن هذا الدين له دفعات سداد مسجَّلة بالفعل — عدّل الجهة أو النوع أو التاريخ فقط.</div>
+    <div id="d-edit-note" class="alert al-info hidden" style="font-size:11px;margin-top:10px"><div>💡 هذا الدين له دفعات سداد مسجّلة. يمكنك تصحيح المبلغ الأصلي إذا كان مكتوباً خطأً، وسيُطلب منك سبب التصحيح ويُحفظ في سجل حركات الدين. الدفعات المسجّلة لا تتغيّر. لدين جديد من نفس الشخص استخدم «➕ زيادة على الدين».</div></div>
     <div style="display:flex;gap:10px;margin-top:18px">
       <button class="btn btn-navy" onclick="saveDebtForm()" style="flex:1;justify-content:center" id="debt-save-btn"><svg class="ic"><use href="#i-check"/></svg> حفظ</button>
       <button class="btn btn-red" onclick="closeModal('modal-add-debt')">إلغاء</button>
@@ -9713,7 +9713,7 @@ function printDebtsList() {
     <tbody>${db.debts.map((d,idx)=>{
       const remaining = debtRemaining(d);
       const cleared = remaining<=0.009;
-      return `<tr><td>${idx+1}</td><td><b>${d.creditor}</b></td><td>${d.type}</td><td>${fmt(d.originalAmount)}</td><td>${fmt(debtPaid(d))}</td><td style="font-weight:700">${fmt(remaining)}</td><td>${cleared?'✅ مسدد':'🔴 مستحق'}</td></tr>`;
+      return `<tr><td>${idx+1}</td><td><b>${d.creditor}</b></td><td>${d.type}</td><td>${fmt(debtTotal(d))}</td><td>${fmt(debtPaid(d))}</td><td style="font-weight:700">${fmt(remaining)}</td><td>${cleared?'✅ مسدد':'🔴 مستحق'}</td></tr>`;
     }).join('')}
     <tr class="tr"><td colspan="5">إجمالي الديون المستحقة</td><td colspan="2">${fmt(totalRemaining)} د.ل</td></tr></tbody></table>
     <div class="sig"><div class="sb">إعداد</div><div class="sb">اعتماد الإدارة</div></div>`;
@@ -12403,7 +12403,10 @@ function renderProjectsList() {
 // ═══════════════════════════════════════
 // DEBTS
 // ═══════════════════════════════════════
-function debtRemaining(d) { return d.originalAmount - d.payments.reduce((s,p)=>s+p.amount,0); }
+// A debt can grow: the same creditor lends again → d.additions [{amount,date,note,account}]
+function debtAdded(d, upTo) { return (d.additions||[]).filter(a=>!upTo||!a.date||a.date<=upTo).reduce((s,a)=>s+(+a.amount||0),0); }
+function debtTotal(d) { return (+d.originalAmount||0) + debtAdded(d); }
+function debtRemaining(d) { return debtTotal(d) - d.payments.reduce((s,p)=>s+p.amount,0); }
 function debtPaid(d) { return d.payments.reduce((s,p)=>s+p.amount,0); }
 
 function saveDebtForm() {
@@ -12420,7 +12423,19 @@ function saveDebtForm() {
       debt.creditor = creditor;
       debt.type = type;
       debt.date = date;
-      if (debt.payments.length===0) debt.originalAmount = amount; // only editable if no payments yet
+      const oldAmt = +debt.originalAmount || 0;
+      if (Math.abs(amount - oldAmt) > 0.005) {
+        if (debt.payments.length === 0) debt.originalAmount = amount;
+        else {
+          // correcting a wrongly typed original amount after payments: needs a reason, kept in the debt's history
+          const newRem = amount + debtAdded(debt) - debtPaid(debt);
+          const why = prompt(`تصحيح المبلغ الأصلي لدين «${creditor}»\nمن ${fmt(oldAmt,2)} إلى ${fmt(amount,2)} د.ل\nالمتبقي سيصبح ${fmt(newRem,2)} د.ل${newRem < -0.005 ? ' ⚠️ (سالب: المسدَّد أكثر من الدين)' : ''}\n\nسبب التصحيح (إلزامي):`, 'خطأ في الإدخال اليدوي');
+          if (!why || !why.trim()) { alert('لم يُحفظ التصحيح — السبب إلزامي'); return; }
+          (debt.corrections = debt.corrections || []).push({ date: today(), from: oldAmt, to: amount, reason: why.trim(), by: currentUser ? currentUser.name : '' });
+          debt.originalAmount = amount;
+          logActivity('تصحيح مبلغ دين', `${creditor}: ${fmt(oldAmt,2)} ← ${fmt(amount,2)} — ${why.trim()}`);
+        }
+      }
     }
   } else {
     db.debts.push({ id: Date.now(), creditor, type, originalAmount: amount, date, payments: [] });
@@ -12458,7 +12473,7 @@ function editDebt(id) {
   document.getElementById('debt-save-btn').innerHTML = '<svg class="ic"><use href="#i-check"/></svg> حفظ التعديلات';
   if (debt.payments.length > 0) {
     document.getElementById('d-edit-note').classList.remove('hidden');
-    document.getElementById('d-amount').disabled = true;
+    document.getElementById('d-amount').disabled = false;
   } else {
     document.getElementById('d-edit-note').classList.add('hidden');
     document.getElementById('d-amount').disabled = false;
@@ -12489,11 +12504,15 @@ function renderDebtsList() {
     const cleared = remaining<=0.009;
     return `<div style="border:2px solid ${cleared?'var(--green)':'var(--red)'};border-radius:10px;padding:12px;margin-bottom:10px">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <div><b>${d.creditor}</b><div style="font-size:11px;color:var(--text2)">${d.type}</div></div>
+        <div><b>${esc(d.creditor)}</b><div style="font-size:11px;color:var(--text2)">${esc(d.type)}${(d.additions||[]).length ? ` • الأصل ${fmt(d.originalAmount)} + ${d.additions.length} ${d.additions.length===1?'إضافة':'إضافات'} ${fmt(debtAdded(d))} = ${fmt(debtTotal(d))}` : ''}${debtPaid(d)>0 ? ` • مسدَّد ${fmt(debtPaid(d))}` : ''}</div></div>
         <div style="font-weight:900;color:${cleared?'var(--green)':'var(--red)'}">${fmt(remaining)} د.ل</div>
       </div>
-      <div style="display:flex;gap:6px;margin-top:8px">
+      ${(d.additions||[]).length || d.payments.length || (d.corrections||[]).length ? `<details style="margin-top:6px;font-size:11.5px"><summary style="cursor:pointer;color:var(--text2)">سجل الحركات</summary>
+        ${[{date:d.date,t:'أصل الدين'+((d.corrections||[]).length?' (كما سُجّل أولاً)':''),v:(d.corrections||[]).length?+d.corrections[0].from:(+d.originalAmount||0),s:1}].concat((d.additions||[]).map(a=>({date:a.date,t:'إضافة'+(a.note?' — '+a.note:'')+(a.account?' — '+accWord(a.account):''),v:+a.amount,s:1})),d.payments.map(p=>({date:p.date,t:'سداد'+(p.account?' — '+accWord(p.account):''),v:+p.amount,s:-1})),(d.corrections||[]).map(c=>({date:c.date,t:`تصحيح الأصل من ${fmt(c.from)} إلى ${fmt(c.to)} — ${c.reason}${c.by?' ('+c.by+')':''}`,v:Math.abs(c.to-c.from),s:c.to>=c.from?1:-1,fix:1})))
+          .sort((x,y)=>String(x.date||'').localeCompare(String(y.date||''))).map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--gray2)"><span${x.fix?' style="color:var(--blue)"':''}>${esc(x.date||'')} — ${esc(x.t)}</span><b style="color:${x.s>0?'var(--red)':'var(--green)'}">${x.s>0?'+':'−'} ${fmt(x.v)}</b></div>`).join('')}</details>` : ''}
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
         ${!cleared?`<button class="btn btn-green btn-sm" onclick="openDebtPaymentModal(${d.id})"><svg class="ic"><use href="#i-banknote"/></svg> تسجيل دفعة</button>`:''}
+        <button class="btn btn-sm" style="background:var(--orange-l);color:var(--orange);border:1px solid var(--orange)" onclick="addToDebt(${d.id})">➕ زيادة على الدين</button>
         <button class="btn btn-blue btn-sm" onclick="editDebt(${d.id})"><svg class="ic"><use href="#i-pencil"/></svg> تعديل</button>
         <button class="btn btn-red btn-sm" onclick="deleteDebt(${d.id})"><svg class="ic"><use href="#i-trash"/></svg> حذف</button>
       </div>
@@ -12536,6 +12555,30 @@ function reconcileDebts() {
   logActivity('استعادة دفعات ديون', `${fixed} دين`);
   save(); refreshAll();
   alert(`✅ استُعيدت الدفعات لـ ${fixed} دين`);
+}
+
+// The same creditor lends again: grow this debt instead of opening a second one with the same name.
+async function addToDebt(id) {
+  const d = db.debts.find(x => x.id === id); if (!d) return;
+  const raw = prompt(`زيادة على دين «${d.creditor}»\nالمتبقي الآن: ${fmt(debtRemaining(d),2)} د.ل\n\nالمبلغ الجديد:`, '');
+  if (raw === null) return;
+  const amount = Math.round((parseFloat(String(raw).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/,/g, '')) || 0) * 100) / 100;
+  if (!(amount > 0)) { alert('أدخل مبلغاً صحيحاً'); return; }
+  const dt = prompt('التاريخ (YYYY-MM-DD):', today()); if (dt === null) return;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dt.trim()) ? dt.trim() : today();
+  const note = prompt('بيان (اختياري) — مثال: سلفة ثانية، بضاعة على الحساب:', '') || '';
+  // Money actually received → ask cash or cheque. Goods/services on credit → no cash movement.
+  const cashIn = confirm(`هل استلمتم المبلغ ${fmt(amount,2)} د.ل نقداً أو بصك/تحويل؟\n\nموافق = نعم، دخل الكاش أو الصندوق\nإلغاء = لا (بضاعة أو خدمة على الحساب)`);
+  let account = '';
+  if (cashIn) { account = await askPayAccount(`زيادة دين «${d.creditor}» — أين دخل المبلغ؟`, amount, 'in'); if (!account) return; }
+  (d.additions = d.additions || []).push({ id: Date.now(), amount, date, note: note.trim(), account });
+  if (account) {
+    addJournalEntry(`زيادة دين - ${d.creditor}${note ? ' — ' + note : ''}`, account, 'سداد ديون والتزامات', amount, date, 'مبلغ مستلم على الدين');
+    Object.assign(db.journal[db.journal.length-1], { locked: true, debtId: id, debtAdd: true });
+  }
+  logActivity('زيادة على دين', `${d.creditor} + ${fmt(amount,2)} د.ل${account ? ' → ' + account : ' (على الحساب)'}`);
+  save(); refreshAll();
+  alert(`✅ أُضيف ${fmt(amount,2)} د.ل على دين «${d.creditor}»\nالمتبقي الآن: ${fmt(debtRemaining(d),2)} د.ل${account ? '\nودخل المبلغ ' + accWord(account) : ''}`);
 }
 
 function openDebtPaymentModal(id) {
@@ -13190,7 +13233,7 @@ function mrCalc(m){
   // obligations at month end
   const debts=(db.debts||[]).filter(d=>!d.date||d.date<=to).map(d=>{const paid=(d.payments||[]).filter(p=>!p.date||p.date<=to).reduce((t,p)=>t+(+p.amount||0),0);
     const paidM=(d.payments||[]).filter(p=>inM(p.date)).reduce((t,p)=>t+(+p.amount||0),0);
-    return {name:d.creditor||d.type||'—',rem:(+d.originalAmount||0)-paid,paidM};}).filter(d=>d.rem>0.5||d.paidM>0);
+    return {name:d.creditor||d.type||'—',rem:(+d.originalAmount||0)+debtAdded(d,to)-paid,paidM};}).filter(d=>d.rem>0.5||d.paidM>0);
   const unclassified=Object.keys(nonop.other);
   return {m,from,to,cashOpen,cashClose,inflow,inTotal,outTotal,revIn,opex,opexT,nonop,transfers,wagesT,wagesBy,salT,advGiven,pp,projAct,
     stActive:st('🔄 جاري'),stDone:st('✅ منجز'),stAll:(db.projects||[]).length,sales,debts,unclassified,opResult:revIn-opexT};
@@ -15243,7 +15286,7 @@ const AUD_SPECS = [
   { k: 'salaryPayments', nm: 'راتب', d: r => `${r.employeeName} | ${r.month} | ${r.amount} | ${r.status}` },
   { k: 'advances', nm: 'سلفة', d: r => `${r.person} | ${r.date} | ${r.amount} | سداد ${(r.repayments || []).length}`, date: r => r.date },
   { k: 'projectPayments', nm: 'دفعة مشروع', d: r => `${r.projectName} | ${r.date} | ${r.type} | ${r.amount} | ${r.account}`, date: r => r.date },
-  { k: 'debts', nm: 'دين', d: r => `${r.creditor} | ${r.originalAmount} | مسدَّد ${(r.payments || []).reduce((s, p) => s + (p.amount || 0), 0)}`, date: r => r.date },
+  { k: 'debts', nm: 'دين', d: r => `${r.creditor} | ${r.originalAmount}${(r.additions||[]).length ? ' + إضافات ' + debtAdded(r) : ''} | مسدَّد ${(r.payments || []).reduce((s, p) => s + (p.amount || 0), 0)}`, date: r => r.date },
   { k: 'assets', nm: 'أصل ثابت', d: r => `${r.name} | ${r.price} | ${r.status}`, date: r => r.date },
   { k: 'employees', nm: 'موظف', d: r => `${r.name} | ${r.type} | ${r.status} | يومي ${r.dailyRate} أسبوعي ${r.weeklySalary} شهري ${r.monthlySalary}` },
   { k: 'purchaseReturns', nm: 'مرتجع مشتريات', d: r => `${r.supplierName} | ${r.date} | ${r.totalReturned}`, date: r => r.date },
