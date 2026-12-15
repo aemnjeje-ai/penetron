@@ -282,6 +282,16 @@ tbody td{padding:10px 12px;vertical-align:middle}
 .att-nm small{font-weight:400;color:var(--text2);font-size:10.5px}
 .att-ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px}
 .att-ctl select.proj{flex:1;min-width:150px}
+.cust-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.cust-card{border:1px solid var(--gray2);border-top:4px solid var(--orange);border-radius:var(--radius-sm);padding:12px;background:var(--white,#fff);box-shadow:0 1px 3px rgba(16,36,70,.06)}
+.cust-card.closed{border-top-color:var(--green);opacity:.85}.cust-card.old{border-top-color:var(--red)}
+.cust-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.cust-name{font-weight:900;color:var(--navy);font-size:14px}.cust-sub{font-size:11px;color:var(--text2);margin-top:3px}
+.cust-bal{text-align:center;min-width:86px}.cust-bal div{font-size:10.5px;color:var(--text2)}.cust-bal b{font-size:19px;color:var(--orange);display:block;line-height:1.2}.cust-bal span{font-size:10px;color:var(--text2)}
+.cust-card.closed .cust-bal b{color:var(--green)}
+.cust-warn{margin-top:8px;font-size:11.5px;font-weight:800;color:var(--red);background:var(--red-l);border-radius:var(--radius-xs);padding:4px 8px}
+.cust-acts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}.cust-acts .btn{justify-content:center;padding:6px 4px;font-size:11.5px}
+.cust-acts .cust-issue{background:var(--orange-l);color:var(--orange);border:1px solid var(--orange)}
 .est-p-header,.est-p-row{display:grid;grid-template-columns:2.2fr .8fr .7fr .9fr .9fr 34px;gap:6px;align-items:start}
 .est-p-header{font-size:11px;font-weight:800;color:var(--text2);padding:4px 2px}
 .est-p-row{padding:4px 0}.est-p-row input{width:100%;border:1px solid var(--gray2);border-radius:6px;padding:6px 8px;font-family:'Cairo',sans-serif;font-size:12px}
@@ -693,7 +703,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 56-ب</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 57</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -1816,6 +1826,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
 
   <div class="subnav">
     <button class="subnav-btn active" data-module="acc" onclick="showSubTab('acc','journal',this)"><svg class="ic"><use href="#i-book"/></svg> دفتر اليومية</button>
+    <button class="subnav-btn" data-module="acc" onclick="showSubTab('acc','custody',this);custodyRender()">💼 العهد <span class="subnav-badge" id="acc-cust-badge" style="display:none"></span></button>
     <button class="subnav-btn" data-module="acc" onclick="showSubTab('acc','recon',this)"><svg class="ic"><use href="#i-search"/></svg> مطابقة الصندوق</button>
     <button class="subnav-btn" data-module="acc" onclick="showSubTab('acc','integrity',this)"><svg class="ic"><use href="#i-shield"/></svg> فحص سلامة الأرقام</button>
     <button class="subnav-btn" data-module="acc" onclick="showSubTab('acc','ledger',this)"><svg class="ic"><use href="#i-library"/></svg> دفتر الأستاذ</button>
@@ -2000,6 +2011,26 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     </div>
   </div>
 
+  <div class="subsection" data-module="acc" id="sub-acc-custody">
+    <div class="alert al-info"><div>💼 <b>العهدة</b> = مبلغ يُسلَّم لمهندس أو مشرف أو سائق ليصرف منه على المواقع. لا يُحسب مصروفاً عند التسليم — يُحسب على المشروع فقط عندما يسجّل ما صرفه فعلاً، والباقي يبقى في ذمته حتى يُرجعه.</div></div>
+    <div class="kpi-grid">
+      <div class="kpi k-orange"><div class="kl">إجمالي العهد المفتوحة (د.ل)</div><div class="kv" id="cust-kpi-open">0</div></div>
+      <div class="kpi k-blue"><div class="kl">أصحاب عهد مفتوحة</div><div class="kv" id="cust-kpi-n">0</div></div>
+      <div class="kpi k-red"><div class="kl">عهد لم تُسوَّ منذ أكثر من 14 يوماً</div><div class="kv" id="cust-kpi-old">0</div></div>
+      <div class="kpi k-green"><div class="kl">مصروف من العهد هذا الشهر (د.ل)</div><div class="kv" id="cust-kpi-month">0</div></div>
+    </div>
+    <div class="card">
+      <div class="ch"><div class="ct">👤 أصحاب العهد</div>
+        <button class="btn btn-gold btn-sm" onclick="custOpen('issue','')">➕ تسليم عهدة جديدة</button></div>
+      <div id="cust-holders"></div>
+    </div>
+    <div class="card">
+      <div class="ch"><div class="ct">📜 حركات العهد</div>
+        <select id="cust-filter" onchange="custodyRender()" style="width:auto;min-width:170px"></select></div>
+      <div class="tw"><table><thead><tr><th>التاريخ</th><th>صاحب العهدة</th><th>الحركة</th><th>البيان</th><th>المشروع</th><th>المبلغ</th><th></th></tr></thead><tbody id="cust-moves"></tbody></table></div>
+    </div>
+  </div>
+
   <div class="subsection" data-module="acc" id="sub-acc-assets">
     <div class="kpi-grid">
       <div class="kpi k-navy"><div class="kl">إجمالي قيمة الأصول (د.ل)</div><div class="kv" id="kpi-assets-total">0</div></div>
@@ -2080,6 +2111,28 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
 </div>
 
 <!-- Edit Project Modal -->
+<div class="modal-overlay" id="modal-custody">
+  <div class="modal" style="max-width:620px">
+    <div class="modal-header"><h3 id="cust-m-title">💼 العهدة</h3><button class="modal-close" onclick="closeModal('modal-custody')"><svg class="ic"><use href="#i-x"/></svg> </button></div>
+    <input type="hidden" id="cust-m-type">
+    <div id="cust-m-bal" style="font-size:12.5px;margin-bottom:8px"></div>
+    <div class="fg fg2">
+      <div class="field"><label>صاحب العهدة *</label><input type="text" id="cust-m-holder" list="cust-holders-dl" placeholder="اسم المهندس / المشرف / السائق" oninput="custBalHint()"><datalist id="cust-holders-dl"></datalist></div>
+      <div class="field"><label>التاريخ *</label><input type="date" id="cust-m-date"></div>
+      <div class="field"><label>المبلغ (د.ل) *</label><input type="number" id="cust-m-amount" min="0" step="0.01"></div>
+      <div class="field cust-spend"><label>نوع المصروف *</label><input type="text" id="cust-m-exp" list="cust-exp-dl" placeholder="مصاريف مواد"><datalist id="cust-exp-dl"></datalist></div>
+      <div class="field cust-spend" style="grid-column:1/-1"><label>المشروع <span style="font-weight:500;color:var(--text2)">(اتركه فارغاً لمصروف عام)</span></label><div id="cust-m-proj"></div></div>
+      <div class="field" style="grid-column:1/-1"><label>البيان</label><input type="text" id="cust-m-desc" placeholder="مثال: إسمنت + رمل لموقع وردامه"></div>
+      <div class="field cust-spend"><label>رقم الفاتورة / الإيصال</label><input type="text" id="cust-m-ref" placeholder="إن وُجد"></div>
+      <div class="field cust-spend"><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="cust-m-noreceipt" style="width:auto"> بدون فاتورة</label></div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">
+      <button class="btn" onclick="closeModal('modal-custody')">إلغاء</button>
+      <button class="btn btn-blue cust-spend" onclick="custSave(true)">💾 حفظ وإضافة آخر</button>
+      <button class="btn btn-gold" onclick="custSave(false)">💾 حفظ</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="modal-handover">
   <div class="modal" style="max-width:820px">
     <div class="modal-header"><h3>🛡️ شهادة إنجاز وضمان</h3><button class="modal-close" onclick="closeModal('modal-handover')"><svg class="ic"><use href="#i-x"/></svg> </button></div>
@@ -3770,6 +3823,7 @@ function ensureDbShape() {
   if (!Array.isArray(db.debts)) db.debts = [];
   if (!Array.isArray(db.assets)) db.assets = [];
   if (!Array.isArray(db.employees)) db.employees = [];
+  if (!Array.isArray(db.custodyMoves)) db.custodyMoves = [];
   if (!Array.isArray(db.salaryPayments)) db.salaryPayments = [];
   if (!Array.isArray(db.users)) db.users = []; if (!Array.isArray(db.supplierPayments)) db.supplierPayments = []; if (!Array.isArray(db.estimates)) db.estimates = [];
   if (!Array.isArray(db.activityLog)) db.activityLog = [];
@@ -3839,6 +3893,7 @@ const DOC_EN = {
   'عرض سعر ومقايسة تقديرية': 'QUOTATION & ESTIMATE',
   'دراسة تقديرية': 'COST ESTIMATE',
   'شهادة إنجاز وضمان': 'COMPLETION & WARRANTY CERTIFICATE',
+  'كشف عهدة': 'CUSTODY STATEMENT',
   'مستخلص أعمال': 'PROGRESS INVOICE',
   'إيصال استلام دفعة': 'PAYMENT RECEIPT',
   'قائمة أسعار البيع': 'PRICE LIST',
@@ -7449,6 +7504,155 @@ function openPaymentModalFor(name) {
   document.getElementById('pay-date').value = today();
   openModal('modal-payment');
 }
+// ═══ العهد: تسليم ← مصروفات على المشاريع ← إرجاع الباقي ═══
+// Each holder has an asset account «عهدة - الاسم». Issue: Dr عهدة / Cr cash|bank. Spend: Dr expense (project) / Cr عهدة.
+// Return: Dr cash|bank / Cr عهدة. Every move writes one locked journal entry tagged custodyMoveId.
+const custAcc = h => 'عهدة - ' + String(h || '').trim();
+const CUST_KIND = { issue: ['تسليم عهدة', 'var(--orange)', 'var(--orange-l)'], spend: ['مصروف من العهدة', 'var(--blue)', 'var(--blue-l)'], ret: ['إرجاع للخزينة', 'var(--green)', 'var(--green-l)'] };
+function custBalances() {
+  const m = {};
+  (db.custodyMoves || []).forEach(x => {
+    const h = x.holder, r = m[h] || (m[h] = { holder: h, bal: 0, issued: 0, spent: 0, ret: 0, last: '', lastIssue: '', lastSettle: '' });
+    if (x.type === 'issue') { r.bal += x.amount; r.issued += x.amount; if (x.date > r.lastIssue) r.lastIssue = x.date; }
+    else if (x.type === 'spend') { r.bal -= x.amount; r.spent += x.amount; if (x.date > r.lastSettle) r.lastSettle = x.date; }
+    else if (x.type === 'ret') { r.bal -= x.amount; r.ret += x.amount; if (x.date > r.lastSettle) r.lastSettle = x.date; }
+    if (x.date > r.last) r.last = x.date;
+  });
+  Object.values(m).forEach(r => r.bal = Math.round(r.bal * 100) / 100);
+  return Object.values(m).sort((a, b) => b.bal - a.bal || a.holder.localeCompare(b.holder, 'ar'));
+}
+function custDaysOpen(r) { const ref = r.lastSettle > r.lastIssue ? r.lastSettle : r.lastIssue; return ref ? Math.floor((new Date(today()) - new Date(ref)) / 864e5) : 0; }
+function custExpenseAccounts() {
+  const set = new Set(['مصاريف مواد', 'مصاريف نقل وتنقل', 'مصاريف تشغيل', 'مصاريف عامة', 'مصاريف أكل وضيافة', 'مصاريف وقود', 'مصاريف صيانة']);
+  (db.journal || []).forEach(e => { if (/^مصاريف/.test(e.debit || '') && !/الأجور|الرواتب|خصم مسموح|عمولات/.test(e.debit)) set.add(e.debit); });
+  return [...set];
+}
+function custRenderPicker(cur) {
+  const box = document.getElementById('cust-m-proj'); if (!box) return;
+  const names = (typeof attProjectNames === 'function' ? attProjectNames(cur ? [cur] : []) : (db.projects || []).map(p => p.name));
+  window.__custProj = cur || '';
+  box.innerHTML = ppHtml([['🔄 المشاريع الجارية', names]], cur || '', [{ v: '', label: '— مصروف عام (بدون مشروع) —' }],
+    v => { window.__custProj = v; const i = document.querySelector('#cust-m-proj .pp-in'); if (i) { i.value = v; i.defaultValue = v; } }, { ph: '🔎 اكتب حرفين من اسم المشروع' });
+}
+function custBalHint() {
+  const h = document.getElementById('cust-m-holder').value.trim(), type = document.getElementById('cust-m-type').value;
+  const r = custBalances().find(x => x.holder === h);
+  document.getElementById('cust-m-bal').innerHTML = h ? (r ? `رصيد عهدة <b>${esc(h)}</b> الآن: <b style="color:${r.bal > 0 ? 'var(--orange)' : 'var(--green)'}">${fmt(r.bal, 2)} د.ل</b>` : `<span style="color:var(--text2)">${type === 'issue' ? 'صاحب عهدة جديد' : 'لا توجد عهدة مسجّلة بهذا الاسم'}</span>`) : '';
+  if (type === 'ret' && r && r.bal > 0 && !document.getElementById('cust-m-amount').value) document.getElementById('cust-m-amount').value = r.bal;
+}
+function custOpen(type, holder) {
+  const g = id => document.getElementById(id);
+  g('cust-m-type').value = type;
+  g('cust-m-title').textContent = { issue: '💼 تسليم عهدة', spend: '🧾 تسجيل مصروف من العهدة', ret: '↩️ إرجاع باقي العهدة للخزينة' }[type];
+  document.querySelectorAll('#modal-custody .cust-spend').forEach(el => el.style.display = type === 'spend' ? '' : 'none');
+  g('cust-m-holder').value = holder || ''; g('cust-m-date').value = today(); g('cust-m-amount').value = '';
+  g('cust-m-desc').value = ''; g('cust-m-ref').value = ''; g('cust-m-noreceipt').checked = false;
+  const names = new Set(custBalances().map(r => r.holder)); (db.employees || []).forEach(e => e.status !== 'غير نشط' && names.add(e.name));
+  (db.trips || []).forEach(t => t.driver && names.add(t.driver));
+  g('cust-holders-dl').innerHTML = [...names].map(n => `<option value="${esc(n)}">`).join('');
+  g('cust-exp-dl').innerHTML = custExpenseAccounts().map(n => `<option value="${esc(n)}">`).join('');
+  if (type === 'spend' && !g('cust-m-exp').value) g('cust-m-exp').value = 'مصاريف مواد';
+  custRenderPicker('');
+  custBalHint(); openModal('modal-custody');
+  setTimeout(() => (holder ? g('cust-m-amount') : g('cust-m-holder')).focus(), 50);
+}
+async function custSave(again) {
+  const g = id => document.getElementById(id);
+  const type = g('cust-m-type').value, holder = g('cust-m-holder').value.trim().replace(/\s+/g, ' ');
+  const date = g('cust-m-date').value, amount = Math.round((parseFloat(g('cust-m-amount').value) || 0) * 100) / 100;
+  const desc = g('cust-m-desc').value.trim();
+  if (!holder) { alert('اكتب اسم صاحب العهدة'); return; }
+  if (!date || !(amount > 0)) { alert('أدخل التاريخ والمبلغ'); return; }
+  const r = custBalances().find(x => x.holder === holder), bal = r ? r.bal : 0;
+  const mv = { id: Date.now(), holder, type, date, amount, desc, by: currentUser ? currentUser.name : '' };
+  if (type === 'spend') {
+    mv.expAcc = (g('cust-m-exp').value || '').trim() || 'مصاريف عامة';
+    if (!/^مصاريف/.test(mv.expAcc)) mv.expAcc = 'مصاريف ' + mv.expAcc;
+    mv.project = window.__custProj || ''; mv.ref = g('cust-m-ref').value.trim(); mv.noReceipt = g('cust-m-noreceipt').checked;
+    if (!r) { alert(`لا توجد عهدة مسجّلة باسم «${holder}». سلّمه عهدة أولاً.`); return; }
+    if (amount > bal + 0.005 && !confirm(`المصروف ${fmt(amount,2)} أكبر من رصيد العهدة ${fmt(bal,2)}.\nالفرق ${fmt(amount - bal,2)} د.ل سيصبح مستحقاً لـ«${holder}» على الشركة.\n\nمتابعة؟`)) return;
+    if (!mv.ref && !mv.noReceipt && !confirm('لا يوجد رقم فاتورة. هل المصروف بدون فاتورة؟\n(موافق = بدون فاتورة)')) return;
+    if (!mv.ref) mv.noReceipt = true;
+    addJournalEntry(`مصروف من عهدة ${holder}${desc ? ' — ' + desc : ''}`, mv.expAcc, custAcc(holder), amount, date, [mv.ref ? 'فاتورة ' + mv.ref : 'بدون فاتورة'].join(''), mv.project);
+  } else {
+    if (type === 'ret' && amount > bal + 0.005) { alert(`المبلغ أكبر من رصيد العهدة (${fmt(bal,2)} د.ل)`); return; }
+    const acc = await askPayAccount(type === 'issue' ? `تسليم عهدة لـ «${holder}» — من أين خرج المبلغ؟` : `إرجاع باقي عهدة «${holder}» — أين دخل المبلغ؟`, amount, type === 'issue' ? 'out' : 'in');
+    if (!acc) return;
+    mv.account = acc;
+    if (type === 'issue') addJournalEntry(`تسليم عهدة - ${holder}${desc ? ' — ' + desc : ''}`, custAcc(holder), acc, amount, date, '');
+    else addJournalEntry(`إرجاع باقي عهدة - ${holder}`, acc, custAcc(holder), amount, date, desc);
+  }
+  Object.assign(db.journal[db.journal.length - 1], { locked: true, custodyMoveId: mv.id });
+  db.custodyMoves.push(mv);
+  logActivity(CUST_KIND[type][0], `${holder} — ${fmt(amount,2)} د.ل${mv.project ? ' — ' + mv.project : ''}`);
+  save(); refreshAll(); custodyRender();
+  if (again) { custOpen(type, holder); g('cust-m-exp').value = mv.expAcc || ''; }
+  else closeModal('modal-custody');
+}
+function custDelete(id) {
+  const mv = (db.custodyMoves || []).find(x => x.id === id); if (!mv) return;
+  if (!confirm(`حذف حركة «${CUST_KIND[mv.type][0]}» بقيمة ${fmt(mv.amount,2)} لـ«${mv.holder}»؟\nسيُحذف قيدها من دفتر اليومية أيضاً.`)) return;
+  const je = db.journal.find(e => e.custodyMoveId === id);
+  if (je && plockUntil() && je.date <= plockUntil()) { alert('هذه الحركة داخل فترة مقفلة — لا يمكن حذفها.'); return; }
+  db.journal = db.journal.filter(e => e.custodyMoveId !== id);
+  db.custodyMoves = db.custodyMoves.filter(x => x.id !== id);
+  logActivity('حذف حركة عهدة', `${mv.holder} — ${CUST_KIND[mv.type][0]} ${fmt(mv.amount,2)}`);
+  save(); refreshAll(); custodyRender();
+}
+function custodyRender() {
+  const hb = document.getElementById('cust-holders'); if (!hb) return;
+  const rows = custBalances(), open = rows.filter(r => Math.abs(r.bal) > 0.005);
+  const mStart = today().slice(0, 7);
+  const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  set('cust-kpi-open', fmt(open.reduce((t, r) => t + Math.max(0, r.bal), 0)));
+  set('cust-kpi-n', open.filter(r => r.bal > 0).length);
+  set('cust-kpi-old', open.filter(r => r.bal > 0 && custDaysOpen(r) > 14).length);
+  set('cust-kpi-month', fmt((db.custodyMoves || []).filter(x => x.type === 'spend' && String(x.date).startsWith(mStart)).reduce((t, x) => t + x.amount, 0)));
+  const badge = document.getElementById('acc-cust-badge'); if (badge) { const n = open.filter(r => r.bal > 0).length; badge.textContent = n; badge.style.display = n ? '' : 'none'; }
+  hb.innerHTML = rows.length ? `<div class="cust-grid">${rows.map(r => { const d = custDaysOpen(r), old = r.bal > 0 && d > 14;
+    return `<div class="cust-card${r.bal > 0.005 ? '' : ' closed'}${old ? ' old' : ''}">
+      <div class="cust-top"><div><div class="cust-name">👤 ${esc(r.holder)}</div><div class="cust-sub">سُلِّم ${fmt(r.issued)} • صُرف ${fmt(r.spent)} • أُرجع ${fmt(r.ret)}</div></div>
+        <div class="cust-bal"><div>${r.bal < -0.005 ? 'مستحق له' : 'في ذمته'}</div><b>${fmt(Math.abs(r.bal), 2)}</b><span>د.ل</span></div></div>
+      ${old ? `<div class="cust-warn">⏰ لم تُسوَّ منذ ${d} يوماً</div>` : ''}
+      <div class="cust-acts">
+        <button class="btn btn-sm btn-blue" onclick="custOpen('spend','${escJs(r.holder)}')">🧾 مصروف</button>
+        <button class="btn btn-sm cust-issue" onclick="custOpen('issue','${escJs(r.holder)}')">➕ تسليم</button>
+        ${r.bal > 0.005 ? `<button class="btn btn-sm btn-green" onclick="custOpen('ret','${escJs(r.holder)}')">↩️ إرجاع</button>` : ''}
+        <button class="btn btn-sm btn-teal" onclick="custPrint('${escJs(r.holder)}')">🖨️ كشف</button>
+      </div></div>`; }).join('')}</div>`
+    : '<p style="text-align:center;color:var(--text2);padding:20px">لا توجد عهد بعد — اضغط «تسليم عهدة جديدة».</p>';
+  const fl = document.getElementById('cust-filter');
+  if (fl) { const cur = fl.value; fl.innerHTML = '<option value="">كل أصحاب العهد</option>' + rows.map(r => `<option value="${esc(r.holder)}">${esc(r.holder)}</option>`).join(''); fl.value = rows.some(r => r.holder === cur) ? cur : ''; }
+  const f = fl ? fl.value : '';
+  const mv = (db.custodyMoves || []).filter(x => !f || x.holder === f).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.id - a.id).slice(0, 300);
+  document.getElementById('cust-moves').innerHTML = mv.length ? mv.map(x => `<tr>
+      <td>${x.date}</td><td><b>${esc(x.holder)}</b></td>
+      <td><span class="badge" style="background:${CUST_KIND[x.type][2]};color:${CUST_KIND[x.type][1]}">${CUST_KIND[x.type][0]}</span>${x.account ? `<div style="font-size:10.5px;color:var(--text2)">${accWord(x.account)}</div>` : ''}</td>
+      <td>${esc(x.desc || '')}${x.type === 'spend' ? `<div style="font-size:10.5px;color:var(--text2)">${esc(x.expAcc)} • ${x.noReceipt ? '<span style="color:var(--red)">بدون فاتورة</span>' : 'فاتورة ' + esc(x.ref)}</div>` : ''}</td>
+      <td>${esc(x.project || (x.type === 'spend' ? 'عام' : ''))}</td>
+      <td style="font-weight:800;white-space:nowrap;color:${x.type === 'issue' ? 'var(--orange)' : (x.type === 'ret' ? 'var(--green)' : 'var(--navy)')}">${x.type === 'issue' ? '+' : '−'} ${fmt(x.amount, 2)}</td>
+      <td><button class="btn btn-sm" style="background:var(--red-l);color:var(--red)" onclick="custDelete(${x.id})" title="حذف">🗑</button></td></tr>`).join('')
+    : '<tr><td colspan="7" style="text-align:center;color:var(--text2)">لا حركات</td></tr>';
+}
+function custPrint(holder) {
+  const mv = (db.custodyMoves || []).filter(x => x.holder === holder).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.id - b.id);
+  let bal = 0;
+  const rows = mv.map(x => { const sgn = x.type === 'issue' ? 1 : -1; bal += sgn * x.amount;
+    return `<tr><td>${x.date}</td><td>${CUST_KIND[x.type][0]}</td><td>${esc(x.desc || '')}${x.type === 'spend' ? ` <span style="color:#777;font-size:10px">(${esc(x.expAcc.replace(/^مصاريف\s*/, ''))}${x.project ? ' — ' + esc(x.project) : ''}${x.noReceipt ? ' — بدون فاتورة' : (x.ref ? ' — ف' + esc(x.ref) : '')})</span>` : ''}</td>
+      <td>${x.type === 'issue' ? fmt(x.amount, 2) : ''}</td><td>${x.type !== 'issue' ? fmt(x.amount, 2) : ''}</td><td style="font-weight:700">${fmt(bal, 2)}</td></tr>`; }).join('');
+  const r = custBalances().find(x => x.holder === holder) || { issued: 0, spent: 0, ret: 0, bal: 0 };
+  const nr = mv.filter(x => x.type === 'spend' && x.noReceipt);
+  const body = `<div class="ig"><div><div class="il">صاحب العهدة</div><div class="iv">${esc(holder)}</div></div>
+      <div><div class="il">إجمالي المسلَّم</div><div class="iv">${fmt(r.issued, 2)}</div></div><div><div class="il">المصروف</div><div class="iv">${fmt(r.spent, 2)}</div></div>
+      <div><div class="il">المُرجَع</div><div class="iv">${fmt(r.ret, 2)}</div></div><div><div class="il">${r.bal < 0 ? 'مستحق له على الشركة' : 'الرصيد في ذمته'}</div><div class="iv" style="color:var(--red)">${fmt(Math.abs(r.bal), 2)} د.ل</div></div></div>
+    <h2>📜 حركات العهدة</h2>
+    <table><thead><tr><th>التاريخ</th><th>الحركة</th><th>البيان</th><th>تسليم</th><th>صرف / إرجاع</th><th>الرصيد</th></tr></thead><tbody>${rows}
+      <tr class="tr"><td colspan="3">الإجمالي</td><td>${fmt(r.issued, 2)}</td><td>${fmt(r.spent + r.ret, 2)}</td><td>${fmt(r.bal, 2)}</td></tr></tbody></table>
+    ${nr.length ? `<div style="font-size:11px;color:var(--red);margin-top:6px">⚠️ ${nr.length} مصروف بدون فاتورة بقيمة ${fmt(nr.reduce((t, x) => t + x.amount, 0), 2)} د.ل.</div>` : ''}
+    <div class="sig"><div class="sb">صاحب العهدة<br><span style="font-size:10.5px">${esc(holder)}</span></div><div class="sb">المحاسب</div><div class="sb">اعتماد الإدارة</div></div>`;
+  printWithLetterhead('كشف عهدة', esc(holder), today().replace(/-/g, ''), today(), body, true);
+}
+
 // ═══ شهادة إنجاز وضمان: الأعمال المنجزة + اختبار الغمر + الضمان ═══
 const HO_TERMS_DEFAULT = [
   'تضمن الشركة عدم تسرب المياه من الأسطح/المناطق المعزولة الواردة في هذه الشهادة، والناتج عن عيوب في المواد أو التنفيذ، طوال مدة الضمان.',
@@ -10251,7 +10455,7 @@ function classifyCostAccount(acct) {
 // Journal-based cost split for a project
 function isProjectCostEntry(e) {
   // A project cost is either money leaving the cash box, or stock issued from the warehouse
-  return isLiquidAccount(e.credit) || e.credit === 'المخزون';
+  return isLiquidAccount(e.credit) || e.credit === 'المخزون' || /^عهدة - /.test(e.credit || '');   // custody spends are paid out of cash handed over earlier
 }
 
 // A wage entry that came from a weekly wage sheet (days × rate) vs. a lump payment typed straight into the journal
@@ -12945,11 +13149,16 @@ function mrCalc(m){
   const cashOpen=cashRows.reduce((t,r)=>t+r.open,0), cashClose=cashRows.reduce((t,r)=>t+r.close,0);
   const J=(db.journal||[]).filter(e=>inM(e.date)); const L=a=>isLiquidAccount(a);
   const add=(o,k,v)=>{o[k]=(o[k]||0)+v;};
-  const inflow={}, opex={}, nonop={purchases:0,assets:0,advances:0,debts:0,other:{}};
+  const inflow={}, opex={}, nonop={purchases:0,assets:0,advances:0,debts:0,custody:0,other:{}};
+  const isCust=a=>/^عهدة - /.test(a||'');
   let transfers=0, inTotal=0, outTotal=0;
   J.forEach(e=>{
     const dL=L(e.debit), cL=L(e.credit), v=+e.amount||0;
     if(dL&&cL){transfers+=v;return;}
+    // custody: handing cash over is not an expense; what the holder spends is (this month); what he returns cancels it
+    if(cL&&isCust(e.debit)){outTotal+=v;nonop.custody+=v;return;}
+    if(dL&&isCust(e.credit)){outTotal-=v;nonop.custody-=v;return;}
+    if(isCust(e.credit)&&!dL&&!cL){const t=finTypeOf(e.debit);if(t==='expense'||t==='cogs'){add(opex,e.debit,v);nonop.custody-=v;}return;}
     if(dL){inTotal+=v;add(inflow,e.credit||'غير محدد',v);return;}
     if(cL){outTotal+=v;const t=finTypeOf(e.debit), n=e.debit||'غير محدد';
       if(t==='expense'||t==='cogs')add(opex,n,v);
@@ -13007,7 +13216,7 @@ function mrHtml(r,prev,inApp){
     +(r.pp.length?tbl(['التاريخ','المشروع','نوع الدفعة','المبلغ'],r.pp.slice().sort((a,b)=>String(a.date).localeCompare(b.date)).map(p=>`<tr><td>${E(p.date)}</td><td>${E(p.projectName)}</td><td>${E(p.type||'')}</td><td>${F(p.amount)}</td></tr>`)):''):'<p>لا يوجد وارد مسجّل.</p>'));
   const ox=Object.entries(r.opex).sort((a,b)=>b[1]-a[1]);
   out.push(sec('💸 المصاريف التشغيلية',ox.length?tbl(['البند','المبلغ','النسبة'],ox.map(([n,v])=>`<tr><td>${E(n)}</td><td>${F(v)}</td><td>${r.opexT?Math.round(v/r.opexT*100):0}%</td></tr>`),`<tr class="tr"><td>الإجمالي</td><td>${F(r.opexT)}</td><td>100%</td></tr>`):'<p>لا توجد مصاريف تشغيلية.</p>'));
-  const no=r.nonop, noRows=[['مشتريات مواد (تدخل المخزون)',no.purchases],['شراء أصول ومعدات',no.assets],['سلف للعاملين',no.advances],['سداد ديون والتزامات',no.debts]]
+  const no=r.nonop, noRows=[['مشتريات مواد (تدخل المخزون)',no.purchases],['شراء أصول ومعدات',no.assets],['سلف للعاملين',no.advances],['سداد ديون والتزامات',no.debts],['عهد ما زالت لدى أصحابها (سُلِّمت ولم تُصرف بعد)',no.custody||0]]
     .concat(Object.entries(no.other)).filter(x=>x[1]>0.005);
   if(noRows.length) out.push(sec('📦 مدفوعات أخرى (ليست مصروفاً)',tbl(['البند','المبلغ'],noRows.map(([n,v])=>`<tr><td>${E(n)}</td><td>${F(v)}</td></tr>`),`<tr class="tr"><td>الإجمالي</td><td>${F(noRows.reduce((t,x)=>t+x[1],0))}</td></tr>`)));
   const wb=Object.entries(r.wagesBy).sort((a,b)=>b[1]-a[1]);
@@ -15293,7 +15502,7 @@ function finTypeOf(n) {
   if (t === ACC_CASH || t === ACC_BANK) return 'cash';
   if (/^مصاريف|^مصروف|^مرتجعات مشتريات|^مرتجعات مبيعات/.test(t)) return 'expense';
   if (/^إيراد|^ايراد|^استرجاع بضاعة/.test(t)) return 'revenue';
-  if (['المخزون', 'أصول ثابتة', 'ذمم عملاء', 'سلف العاملين'].includes(t)) return 'asset';
+  if (['المخزون', 'أصول ثابتة', 'ذمم عملاء', 'سلف العاملين'].includes(t) || /^عهدة - /.test(t)) return 'asset';
   if (/^سداد ديون|^ديون|^التزامات|^ذمم موردين|^موردون/.test(t)) return 'liability';
   return '';
 }
@@ -15625,6 +15834,7 @@ function refreshAll() {
   try { ctlRender(); } catch (e) { console.error('ctl render failed', e); }
   if (typeof thuUpdate === 'function') { try { thuUpdate(); } catch(e) { console.error('thu', e); } }
   try { tripsRender(); } catch(e) { console.error('trips render failed', e); }
+  try { custodyRender(); } catch(e) { console.error('custody render failed', e); }
   if (typeof renderAttendance === 'function') { try { renderAttendance(); } catch(e) { console.error('attendance render failed', e); } }
   if (typeof renderSpecs === 'function') { try { renderSpecs(); } catch(e) { console.error('specs render failed', e); } }
   refreshDashboard();
