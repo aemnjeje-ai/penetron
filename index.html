@@ -282,6 +282,8 @@ tbody td{padding:10px 12px;vertical-align:middle}
 .att-nm small{font-weight:400;color:var(--text2);font-size:10.5px}
 .att-ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px}
 .att-ctl select.proj{flex:1;min-width:150px}
+.ep-mtotal{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;padding:8px 12px;border-radius:var(--radius-xs);background:var(--blue-l);border:1px solid var(--gray2);font-size:13px;color:var(--navy)}
+.ep-mtotal b{font-size:15px}.ep-mt-ok{color:var(--green);font-weight:700;font-size:12px}.ep-mt-note{color:var(--text2);font-size:11.5px}
 .cust-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
 .cust-card{border:1px solid var(--gray2);border-top:4px solid var(--orange);border-radius:var(--radius-sm);padding:12px;background:var(--white,#fff);box-shadow:0 1px 3px rgba(16,36,70,.06)}
 .cust-card.closed{border-top-color:var(--green);opacity:.85}.cust-card.old{border-top-color:var(--red)}
@@ -703,7 +705,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 57-ب</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 57-ج</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -2232,11 +2234,12 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="font-weight:800;color:var(--navy);font-size:13px;margin-bottom:8px">📐 تفاصيل الأعمال <span style="font-size:11px;font-weight:400;color:var(--text2)">(تظهر في مستخلص العميل)</span></div>
     <div class="fg fg3">
       <div class="field"><label>طريقة التسعير</label>
-        <select id="ep-pricing"><option value="بالمتر">بالمتر</option><option value="مقطوعية">مقطوعية</option></select>
+        <select id="ep-pricing" onchange="epMeterCalc()"><option value="بالمتر">بالمتر</option><option value="مقطوعية">مقطوعية</option></select>
       </div>
-      <div class="field"><label>عدد الأمتار (م²)</label><input type="number" id="ep-mqty" min="0" step="0.01" oninput="if(isPartnerEdit())splitPreview()"></div>
-      <div class="field"><label>سعر المتر (د.ل)</label><input type="number" id="ep-mprice" min="0" step="0.01" oninput="if(isPartnerEdit())splitPreview()"></div>
+      <div class="field"><label>عدد الأمتار (م²)</label><input type="number" id="ep-mqty" min="0" step="0.01" oninput="epMeterCalc();if(isPartnerEdit())splitPreview()"></div>
+      <div class="field"><label>سعر المتر (د.ل)</label><input type="number" id="ep-mprice" min="0" step="0.01" oninput="epMeterCalc();if(isPartnerEdit())splitPreview()"></div>
     </div>
+    <div id="ep-mtotal" class="ep-mtotal" style="display:none"></div>
     <div class="fg fg2" style="margin-top:12px">
       <div class="field"><label>أيام العمل (يدوي)</label><input type="number" id="ep-workdays" min="0" step="1" placeholder="اتركه فارغاً للحساب التلقائي"></div>
       <div class="field"><label>عدد العمال (يدوي)</label><input type="text" id="ep-workercount" placeholder="مثال: 3-4 عمال"></div>
@@ -11995,6 +11998,25 @@ function singleWorkLine(existing, qty, price, fallbackDesc) {
   return [{ desc: e.desc || fallbackDesc || 'أعمال العزل', qty, unit: e.unit || 'م²', price }];
 }
 
+// Area × price per m² — shown under the fields, and offered as the estimated value.
+// The estimate follows automatically only while it is empty or still equal to the last computed total.
+function epMeterCalc() {
+  const box = document.getElementById('ep-mtotal'); if (!box) return;
+  const byM = document.getElementById('ep-pricing').value === 'بالمتر';
+  const q = parseFloat(document.getElementById('ep-mqty').value) || 0, pr = parseFloat(document.getElementById('ep-mprice').value) || 0;
+  const tot = Math.round(q * pr * 100) / 100;
+  if (!byM || !(q > 0) || !(pr > 0)) { box.style.display = 'none'; box.dataset.auto = ''; return; }
+  const vIn = document.getElementById('ep-val'), cur = parseFloat(vIn.value) || 0, last = parseFloat(box.dataset.auto) || 0;
+  if (!vIn.readOnly && (!cur || Math.abs(cur - last) < 0.005)) vIn.value = tot;
+  box.dataset.auto = tot;
+  const now = parseFloat(vIn.value) || 0, same = Math.abs(now - tot) < 0.005;
+  box.style.display = '';
+  box.innerHTML = `<span>الإجمالي: <bdi>${fmt(q,2)} م² × ${fmt(pr,2)} د.ل</bdi> = <b>${fmt(tot,2)} د.ل</b></span>`
+    + (vIn.readOnly ? `<span class="ep-mt-note">القيمة التقديرية هنا تُحسب من تقسيم الربح</span>`
+      : same ? `<span class="ep-mt-ok">✔ مطابق للقيمة التقديرية</span>`
+      : `<button type="button" class="btn btn-sm btn-gold" onclick="document.getElementById('ep-val').value=${tot};epMeterCalc()">اعتمده كقيمة تقديرية (الحالية ${fmt(now,2)})</button>`);
+}
+
 function openEditProject(id) {
   const p = db.projects.find(x=>x.id===id);
   if (!p) return;
@@ -12022,6 +12044,7 @@ function openEditProject(id) {
   document.getElementById('ep-mqty').value = shownQty;
   document.getElementById('ep-mprice').value = shownPrice;
   epLoaded = { method: wb.pricingMethod || 'بالمتر', mq: shownQty, mp: shownPrice };
+  setTimeout(epMeterCalc, 0);
   document.getElementById('ep-workdesc').value = wb.workDesc || '';
   document.getElementById('ep-workdays').value = (p.manualWorkDays!==undefined && p.manualWorkDays!==null) ? p.manualWorkDays : '';
   document.getElementById('ep-workercount').value = p.manualWorkerCount || '';
