@@ -1,0 +1,11 @@
+{
+  "name": "حضور بنترون",
+  "short_name": "الحضور",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F1F3F5",
+  "theme_color": "#0F3B72"
+}
