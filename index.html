@@ -284,6 +284,14 @@ tbody td{padding:10px 12px;vertical-align:middle}
 .att-ctl select.proj{flex:1;min-width:150px}
 .ep-mtotal{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;padding:8px 12px;border-radius:var(--radius-xs);background:var(--blue-l);border:1px solid var(--gray2);font-size:13px;color:var(--navy)}
 .ep-mtotal b{font-size:15px}.ep-mt-ok{color:var(--green);font-weight:700;font-size:12px}.ep-mt-note{color:var(--text2);font-size:11.5px}
+.mob-card{border-top:4px solid var(--blue)}
+.mob-muted{color:var(--text2);font-size:12.5px;text-align:center;margin:6px 0}
+.mob-tbl td,.mob-tbl th{font-size:12.5px;vertical-align:middle}
+.mob-tbl select{width:auto;padding:4px 6px;font-size:12px}
+.mob-flag td{background:var(--orange-l)}
+.mob-notes span{display:inline-block;font-size:11px;background:var(--white);border:1px solid var(--gray2);border-radius:var(--radius-xs);padding:1px 6px;margin:1px 0}
+.mob-ok{color:var(--green);font-weight:700}.mob-bad{color:var(--red);font-weight:700}
+.mob-missing{margin-top:8px;font-size:12.5px;font-weight:700;color:var(--orange);background:var(--orange-l);border-radius:var(--radius-xs);padding:6px 10px}
 .cust-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
 .cust-card{border:1px solid var(--gray2);border-top:4px solid var(--orange);border-radius:var(--radius-sm);padding:12px;background:var(--white,#fff);box-shadow:0 1px 3px rgba(16,36,70,.06)}
 .cust-card.closed{border-top-color:var(--green);opacity:.85}.cust-card.old{border-top-color:var(--red)}
@@ -705,7 +713,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 57-ج</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 58</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -2431,6 +2439,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
   </div>
 
   <div class="subsection active" data-module="wag" id="sub-wag-attend">
+    <div id="mob-att"></div>
     <div id="att-body"></div>
   </div>
 
@@ -12414,6 +12423,7 @@ function renderProjectsList() {
           <option value="hide" ${p.stmtMaterials==='hide'?'selected':''}>المواد: مدمجة بسطر واحد</option>
         </select>
         ${p.kind==='مشاركة'?`<button class="btn btn-orange btn-sm" onclick="printExecutionCosts('${escJs(p.name)}',true)" title="${isCostPlus(p)?'كشف التكاليف + الهامش — يُرسل للشريك':'كشف مصروفاتنا — يُرسل للشركة الأم'}"><svg class="ic"><use href="#i-users"/></svg> ${isCostPlus(p)?'كشف التكاليف والهامش':'كشف مصروفات التنفيذ'}</button>`:''}
+        ${mobOn() ? `<button class="btn btn-sm" onclick="mobSaveSiteHere('${escJs(p.name)}')" title="احفظ موقع المشروع لحضور العمال بالموبايل — اضغطه وأنت داخل الموقع">📍 موقع الحضور</button>` : ''}
         <button class="btn btn-sm" onclick="openHandover(${p.id})" title="الأعمال المنجزة + اختبار الغمر + الضمان — يُسلَّم للعميل" style="background:#EEF6EE;color:#1B6B3A;border:1px solid #BFDFC6">🛡️ شهادة إنجاز وضمان${p.handover && p.handover.saved ? ' ✔' : ''}</button>
         <button class="btn btn-gold btn-sm" onclick="printProjectSummary('${escJs(p.name)}',true)" title="داخلي — يحتوي التكاليف والهوامش"><svg class="ic"><use href="#i-lock"/></svg> ملخص داخلي</button>
         <button class="btn btn-teal btn-sm" onclick="printClientStatement('${escJs(p.name)}',false)" title="مستخلص العميل على ورق رسمي"><svg class="ic"><use href="#i-file"/></svg> ورقة رسمية</button>
@@ -13818,8 +13828,204 @@ function attCopy() {
 }
 function attWhatsApp() { window.open('https://wa.me/?text=' + encodeURIComponent(attSummaryText()), '_blank'); }
 
+// ═══ حضور العمال من الموبايل (GPS) — المرحلة 2 ═══
+// الجداول في Supabase: att_sites / att_workers / att_checkins (انظر supabase/phase2-attendance.sql).
+// يمكن إيقاف الميزة كلها من زر «إيقاف» دون أي أثر على كشوف الأجور (db.mobAtt = false).
+const MOB = { tab: 'today', checkins: {}, sites: null, workers: null, loading: false, err: '' };
+function mobOn() { return db.mobAtt !== false; }
+const mobTz = { timeZone: 'Africa/Tripoli', hour: '2-digit', minute: '2-digit', hour12: false };
+function mobTime(ts) { return ts ? new Date(ts).toLocaleTimeString('en-GB', mobTz) : ''; }
+async function mobReady() {
+  if (!initSupabase()) return false;
+  const s = await currentSession(); return !!s;
+}
+async function mobLoad(force) {
+  if (MOB.loading) return; MOB.loading = true; MOB.err = '';
+  try {
+    if (!(await mobReady())) { MOB.err = 'يحتاج اتصالاً بالسحابة وتسجيل دخول.'; return; }
+    if (force || !MOB.sites) { const r = await sb.from('att_sites').select('*').order('project'); if (r.error) throw r.error; MOB.sites = r.data || []; }
+    if (force || !MOB.workers) { const r = await sb.from('att_workers').select('id,name,device_id,active,created_at').order('name'); if (r.error) throw r.error; MOB.workers = r.data || []; }
+    if (force || !MOB.checkins[attDate]) {
+      const r = await sb.from('att_checkins').select('*').eq('day', attDate).order('client_at');
+      if (r.error) throw r.error; MOB.checkins[attDate] = r.data || [];
+    }
+  } catch (e) { MOB.err = 'تعذّر تحميل بيانات الموبايل: ' + (e.message || e); }
+  finally { MOB.loading = false; }
+}
+function mobSheetNames() {
+  const set = new Set();
+  const from = attShift(attDate, -28);
+  db.weeks.filter(w => w.endDate && w.endDate >= from && w.startDate <= attShift(attDate, 7)).forEach(w => attRows(w).forEach(r => set.add(r.name)));
+  return [...set].sort((a, b) => a.localeCompare(b, 'ar'));
+}
+// One line per worker for the selected day: arrival, departure, decision and flags
+function mobDayRows() {
+  const list = MOB.checkins[attDate] || [], by = {};
+  list.forEach(c => { (by[c.worker_name] = by[c.worker_name] || []).push(c); });
+  const weeks = attWeeksFor(attDate), dk = attDayKey(attDate);
+  return Object.entries(by).map(([name, cs]) => {
+    const ins = cs.filter(c => c.kind === 'in'), outs = cs.filter(c => c.kind === 'out');
+    const inR = ins[0], outR = outs[outs.length - 1];
+    const proj = (inR || outR).project || '';
+    const outT = outR ? mobTime(outR.client_at) : '';
+    const frac = outR ? (outT < '13:00' ? 0.5 : 1) : null;
+    const flags = [];
+    if (!inR) flags.push('لا يوجد تسجيل وصول');
+    if (!outR) flags.push('لم يسجّل مغادرة');
+    cs.filter(c => !c.inside).forEach(c => flags.push(`${c.kind === 'in' ? 'الوصول' : 'المغادرة'} خارج الدائرة (${c.distance_m != null ? c.distance_m + ' م' : 'لا يوجد موقع مسجّل'})`));
+    if (cs.some(c => c.offline)) flags.push('أُرسل بعد انقطاع النت');
+    cs.filter(c => (c.accuracy_m || 0) > 100).slice(0, 1).forEach(c => flags.push(`دقة GPS ضعيفة ±${Math.round(c.accuracy_m)} م`));
+    let wk = null, row = null;
+    for (const w of weeks) { const r = attRows(w).find(x => x.name === name); if (r) { wk = w; row = r; break; } }
+    let cur = '';
+    if (wk && row) { const st = attState(wk, row, dk); cur = st.blank ? '' : st.absent ? 'غياب' : st.parts.map(p => p.proj + (p.frac !== 1 ? ' (' + (p.frac === 0.5 ? 'نصف' : '×' + p.frac) + ')' : '')).join(' + '); }
+    const same = !!(wk && row && frac != null && (() => { const st = attState(wk, row, dk); return st.parts.length === 1 && st.parts[0].proj === proj && st.parts[0].frac === frac; })());
+    const ids = cs.map(c => c.id), done = cs.every(c => c.status !== 'new');
+    return { name, cs, inT: inR ? mobTime(inR.client_at) : '', outT, proj, frac, flags, wk, row, cur, same, ids, done };
+  }).sort((a, b) => (b.flags.length > 0) - (a.flags.length > 0) || a.name.localeCompare(b.name, 'ar'));
+}
+async function mobRender(force) {
+  const box = document.getElementById('mob-att'); if (!box) return;
+  if (!mobOn()) {
+    box.innerHTML = `<div style="text-align:end;margin-bottom:8px"><button class="btn btn-sm" onclick="mobToggle(true)">📱 تشغيل حضور الموبايل</button></div>`;
+    return;
+  }
+  const head = t => `<button class="btn btn-sm ${MOB.tab === t[0] ? 'btn-navy' : ''}" onclick="MOB.tab='${t[0]}';mobRender()">${t[1]}</button>`;
+  const shell = inner => `<div class="card mob-card"><div class="ch" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div class="ct">📱 حضور العمال من الموبايل</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${[['today','اليوم'],['workers','روابط العمال'],['sites','مواقع المشاريع']].map(head).join('')}
+        <button class="btn btn-sm" onclick="mobRender(true)" title="تحديث">🔄</button>
+        <button class="btn btn-sm" onclick="mobToggle(false)" title="إخفاء الميزة — لا يؤثر على كشوف الأجور">⏸</button></div></div>${inner}</div>`;
+  if (force || !MOB.sites || !MOB.checkins[attDate]) { box.innerHTML = shell('<p class="mob-muted">جارٍ التحميل…</p>'); await mobLoad(force); }
+  if (MOB.err) { box.innerHTML = shell(`<p class="mob-muted">⚠️ ${esc(MOB.err)}</p>`); return; }
+  let inner = '';
+  if (MOB.tab === 'today') {
+    const rows = mobDayRows(), dk = attDayKey(attDate);
+    const linked = new Set((MOB.workers || []).filter(w => w.active).map(w => w.name));
+    const missing = [...linked].filter(n => !rows.some(r => r.name === n));
+    inner = `<div class="mob-muted" style="text-align:start;margin-bottom:6px">تسجيلات يوم <b>${ATT_DAYNAMES[dk]} ${attDate}</b> — يوم كامل إن غادر الساعة 13:00 أو بعدها، ونصف يوم إن غادر قبلها.</div>`
+      + (rows.length ? `<div class="tw"><table class="mob-tbl"><thead><tr><th><input type="checkbox" onclick="document.querySelectorAll('.mob-sel:not(:disabled)').forEach(c=>c.checked=this.checked)"></th><th>العامل</th><th>الموقع</th><th>وصول</th><th>مغادرة</th><th>يُسجَّل كـ</th><th>في الكشف الآن</th><th>ملاحظات</th></tr></thead><tbody>
+        ${rows.map((r, i) => { const lock = !r.wk || !r.row || r.wk.transferred || r.row.dup || !r.proj;
+          return `<tr class="${r.flags.length ? 'mob-flag' : ''}">
+          <td><input type="checkbox" class="mob-sel" data-i="${i}" ${lock || r.done || r.same ? '' : (r.flags.length ? '' : 'checked')} ${lock ? 'disabled' : ''}></td>
+          <td><b>${esc(r.name)}</b></td><td>${esc(r.proj || '—')}</td><td><bdi>${r.inT || '—'}</bdi></td><td><bdi>${r.outT || '—'}</bdi></td>
+          <td><select class="mob-dec" data-i="${i}" ${lock ? 'disabled' : ''}>
+            <option value="1" ${r.frac === 1 ? 'selected' : ''}>يوم كامل</option><option value="0.5" ${r.frac === 0.5 ? 'selected' : ''}>نصف يوم</option>
+            <option value="" ${r.frac == null ? 'selected' : ''}>— قرّر —</option><option value="absent">غياب</option></select></td>
+          <td>${r.same ? '<span class="mob-ok">✔ مطابق</span>' : esc(r.cur || '—')}</td>
+          <td class="mob-notes">${r.done ? '<span class="mob-ok">معتمد</span> ' : ''}${!r.wk || !r.row ? '<span class="mob-bad">غير موجود في كشف الأجور لهذا اليوم</span> ' : ''}${r.wk && r.wk.transferred ? '<span class="mob-bad">الأسبوع منقول للمحاسبة</span> ' : ''}${r.flags.map(f => `<span>${esc(f)}</span>`).join(' ')}</td></tr>`; }).join('')}
+        </tbody></table></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap">
+          <button class="btn btn-sm" onclick="mobApprove(false)">✖ رفض المحدد</button>
+          <button class="btn btn-green btn-sm" onclick="mobApprove(true)">✔ اعتماد المحدد في كشف الأجور</button></div>`
+        : '<p class="mob-muted">لا توجد تسجيلات من الموبايل لهذا اليوم.</p>')
+      + (missing.length ? `<div class="mob-missing">⚠️ عندهم رابط ولم يسجّلوا اليوم: ${missing.map(esc).join('، ')}</div>` : '');
+    MOB.rows = rows;
+  } else if (MOB.tab === 'workers') {
+    const W = MOB.workers || [], names = [...new Set([...mobSheetNames(), ...W.map(w => w.name)])].sort((a, b) => a.localeCompare(b, 'ar'));
+    inner = `<div class="mob-muted" style="text-align:start;margin-bottom:6px">كل عامل يأخذ رابطاً شخصياً واحداً يُربط بأول موبايل يفتحه. الرابط لا يُحفظ في المنظومة — لإرساله مرة أخرى أصدر رابطاً جديداً (يُلغى القديم).</div>
+      <div class="tw"><table class="mob-tbl"><thead><tr><th>العامل</th><th>الحالة</th><th></th></tr></thead><tbody>
+      ${names.map(n => { const w = W.find(x => x.name === n);
+        const st = !w ? '<span class="mob-muted">بلا رابط</span>' : !w.active ? '<span class="mob-bad">موقوف</span>' : w.device_id ? '<span class="mob-ok">✔ مربوط بموبايل</span>' : '<span style="color:var(--orange)">أُرسل الرابط — لم يُفتح بعد</span>';
+        return `<tr><td><b>${esc(n)}</b></td><td>${st}</td><td><div style="display:flex;gap:4px;flex-wrap:wrap">
+          <button class="btn btn-sm btn-green" onclick="mobIssue('${escJs(n)}')">${w ? '🔁 رابط جديد' : '🔗 إصدار رابط'}</button>
+          ${w && w.device_id ? `<button class="btn btn-sm" onclick="mobUnbind('${w.id}','${escJs(n)}')" title="إن غيّر العامل موبايله">📱 فك الربط</button>` : ''}
+          ${w ? `<button class="btn btn-sm" onclick="mobActive('${w.id}',${!w.active})">${w.active ? '⏸ إيقاف' : '▶ تفعيل'}</button>` : ''}</div></td></tr>`; }).join('')}
+      </tbody></table></div>`;
+  } else {
+    const S = MOB.sites || [];
+    inner = `<div class="mob-muted" style="text-align:start;margin-bottom:6px">احفظ موقع كل مشروع وأنت داخله (من زر «📍 موقع الحضور» في بطاقة المشروع أو من هنا). نصف القطر الافتراضي 200 متر.</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><div id="mob-site-pick" style="flex:1;min-width:220px"></div><button class="btn btn-gold btn-sm" onclick="mobSaveSiteHere(window.__mobSiteProj||'')">📍 احفظ موقعي الحالي لهذا المشروع</button></div>
+      ${S.length ? `<div class="tw"><table class="mob-tbl"><thead><tr><th>المشروع</th><th>نصف القطر</th><th>الإحداثيات</th><th>آخر تحديث</th><th></th></tr></thead><tbody>
+      ${S.map(x => `<tr><td><b>${esc(x.project)}</b>${db.projects.some(p => p.name === x.project) ? '' : ' <span class="mob-bad">(لا يوجد مشروع بهذا الاسم)</span>'}</td>
+        <td><bdi>${x.radius_m} م</bdi></td><td><a href="https://maps.google.com/?q=${x.lat},${x.lng}" target="_blank" rel="noopener"><bdi>${x.lat.toFixed(5)}, ${x.lng.toFixed(5)}</bdi></a></td>
+        <td>${esc(String(x.updated_at || '').slice(0, 10))}</td>
+        <td><div style="display:flex;gap:4px"><button class="btn btn-sm" onclick="mobRadius('${escJs(x.project)}',${x.radius_m})">↔ نصف القطر</button>
+          <button class="btn btn-sm" style="background:var(--red-l);color:var(--red)" onclick="mobDelSite('${escJs(x.project)}')">🗑</button></div></td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="mob-muted">لا توجد مواقع محفوظة بعد.</p>'}`;
+  }
+  box.innerHTML = shell(inner);
+  if (MOB.tab === 'sites') { const pb = document.getElementById('mob-site-pick'); if (pb) pb.innerHTML = ppHtml([['🔄 المشاريع الجارية', attProjectNames()]], '', [], v => { window.__mobSiteProj = v; const i = pb.querySelector('.pp-in'); if (i) { i.value = v; i.defaultValue = v; } }, { ph: '🔎 اختر المشروع' }); }
+}
+function mobToggle(on) {
+  if (!on && !confirm('إخفاء حضور الموبايل من المنظومة؟\nكشوف الأجور والحضور اليدوي لا تتأثر، والعمال لن تصل تسجيلاتهم لأحد حتى تعيد تشغيله.')) return;
+  db.mobAtt = !!on; save(); mobRender(); if (typeof renderProjectsList === 'function') renderProjectsList();
+}
+async function mobApprove(ok) {
+  const rows = MOB.rows || [], dk = attDayKey(attDate), sel = [...document.querySelectorAll('.mob-sel:checked')].map(c => rows[+c.dataset.i]).filter(Boolean);
+  if (!sel.length) { alert('حدّد عاملاً واحداً على الأقل'); return; }
+  const dec = i => (document.querySelector(`.mob-dec[data-i="${rows.indexOf(i)}"]`) || {}).value;
+  if (ok) {
+    const undecided = sel.filter(r => !dec(r)); if (undecided.length) { alert('حدّد «يوم كامل / نصف يوم / غياب» لـ: ' + undecided.map(r => r.name).join('، ')); return; }
+    const changes = sel.filter(r => !r.same && r.cur);
+    if (changes.length && !confirm(`سيُستبدل ما في الكشف لـ ${changes.length} عامل:\n` + changes.map(r => `• ${r.name}: «${r.cur}» ← ${dec(r) === 'absent' ? 'غياب' : r.proj + (dec(r) === '0.5' ? ' (نصف يوم)' : '')}`).join('\n') + '\n\nمتابعة؟')) return;
+    sel.forEach(r => { const d = dec(r); if (d === 'absent') attWrite(r.wk, r.row, dk, 'absent'); else attWrite(r.wk, r.row, dk, 'work', [{ proj: r.proj, frac: parseFloat(d) }]); });
+    attAfter();
+  }
+  const ids = sel.flatMap(r => r.ids);
+  const res = await sb.from('att_checkins').update({ status: ok ? 'approved' : 'rejected', reviewed_at: new Date().toISOString() }).in('id', ids);
+  if (res.error) alert('⚠️ حُدّث الكشف، لكن تعذّر تعليم التسجيلات كمعتمدة: ' + res.error.message);
+  logActivity(ok ? 'اعتماد حضور الموبايل' : 'رفض حضور الموبايل', `${attDate}: ${sel.map(r => r.name).join('، ')}`);
+  await mobRender(true);
+}
+function mobToken() { const a = new Uint8Array(24); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+async function mobHash(t) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join(''); }
+async function mobIssue(name) {
+  const w = (MOB.workers || []).find(x => x.name === name);
+  if (w && !confirm(`إصدار رابط جديد لـ «${name}»؟\nالرابط القديم يتوقف فوراً، ويُفك ربط موبايله حتى يفتح الرابط الجديد.`)) return;
+  const tok = mobToken(), h = await mobHash(tok);
+  const res = w ? await sb.from('att_workers').update({ token_hash: h, device_id: null, active: true }).eq('id', w.id)
+                : await sb.from('att_workers').insert({ name, token_hash: h });
+  if (res.error) { alert('تعذّر إصدار الرابط: ' + res.error.message); return; }
+  const link = new URL('checkin/', location.href.split('#')[0].replace(/[^/]*$/, '')).href + '#t=' + tok;
+  logActivity('إصدار رابط حضور', name);
+  const msg = `السلام عليكم ${name}،\nهذا رابط تسجيل حضورك اليومي في بنترون الجبل الأخضر (خاص بك وحدك، لا ترسله لأحد):\n${link}\n\n• افتحه من موبايلك واسمح بالموقع.\n• أضفه للشاشة الرئيسية (مشاركة ← إضافة إلى الشاشة الرئيسية).\n• اضغط «وصلت» عند الوصول للموقع و«مشيت» عند المغادرة.\n• إذا ما فيه نت، اضغط عادي — يتسجّل ويُرسل وحده عند رجوع النت.`;
+  if (confirm(`✅ أُصدر رابط «${name}».\n\nموافق = فتح واتساب برسالة جاهزة\nإلغاء = نسخ الرابط فقط`)) window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+  else { try { await navigator.clipboard.writeText(link); alert('نُسخ الرابط'); } catch (e) { prompt('انسخ الرابط:', link); } }
+  await mobRender(true);
+}
+async function mobUnbind(id, name) {
+  if (!confirm(`فك ربط موبايل «${name}»؟ أول موبايل يفتح رابطه بعد ذلك يُربط به.`)) return;
+  const r = await sb.from('att_workers').update({ device_id: null }).eq('id', id); if (r.error) { alert(r.error.message); return; }
+  logActivity('فك ربط موبايل حضور', name); await mobRender(true);
+}
+async function mobActive(id, on) {
+  const r = await sb.from('att_workers').update({ active: on }).eq('id', id); if (r.error) { alert(r.error.message); return; }
+  await mobRender(true);
+}
+function mobGeo() {
+  return new Promise((ok, fail) => { if (!navigator.geolocation) return fail(new Error('المتصفح لا يدعم الموقع'));
+    navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 }); });
+}
+async function mobSaveSiteHere(project) {
+  if (!project) { alert('اختر المشروع أولاً'); return; }
+  if (!(await mobReady())) { alert('يحتاج اتصالاً بالسحابة وتسجيل دخول'); return; }
+  if (!confirm(`حفظ موقعك الحالي كموقع مشروع «${project}»؟\n\nاضغط هذا وأنت داخل الموقع نفسه (وسط الموقع إن أمكن).`)) return;
+  let pos; try { pos = await mobGeo(); } catch (e) { alert('⚠️ تعذّر تحديد موقعك: ' + (e.code === 1 ? 'لم تسمح بالموقع لهذه الصفحة' : (e.message || 'شغّل الـ GPS وحاول مجدداً'))); return; }
+  const acc = Math.round(pos.coords.accuracy || 0);
+  if (acc > 100 && !confirm(`دقة الموقع الآن ضعيفة (±${acc} م). الأفضل الانتظار قليلاً في مكان مكشوف ثم المحاولة.\nالحفظ رغم ذلك؟`)) return;
+  const old = (MOB.sites || []).find(x => x.project === project);
+  const r = await sb.from('att_sites').upsert({ project, lat: pos.coords.latitude, lng: pos.coords.longitude, radius_m: old ? old.radius_m : 200, active: true, updated_at: new Date().toISOString() });
+  if (r.error) { alert('تعذّر الحفظ: ' + r.error.message); return; }
+  logActivity('حفظ موقع مشروع للحضور', `${project} (دقة ±${acc} م)`);
+  alert(`✅ حُفظ موقع «${project}» (دقة ±${acc} م، نصف قطر ${old ? old.radius_m : 200} م)`);
+  MOB.sites = null; await mobRender(true);
+}
+async function mobRadius(project, cur) {
+  const v = prompt(`نصف قطر موقع «${project}» بالمتر (30 – 3000):`, String(cur)); if (v === null) return;
+  const n = parseInt(v); if (!(n >= 30 && n <= 3000)) { alert('أدخل رقماً بين 30 و 3000'); return; }
+  const r = await sb.from('att_sites').update({ radius_m: n, updated_at: new Date().toISOString() }).eq('project', project);
+  if (r.error) { alert(r.error.message); return; } await mobRender(true);
+}
+async function mobDelSite(project) {
+  if (!confirm(`حذف موقع «${project}» من الحضور؟ (التسجيلات القديمة لا تُحذف)`)) return;
+  const r = await sb.from('att_sites').delete().eq('project', project); if (r.error) { alert(r.error.message); return; }
+  await mobRender(true);
+}
+
 function renderAttendance() {
   const box = document.getElementById('att-body'); if (!box) return;
+  setTimeout(() => { try { mobRender(); } catch (e) { console.error('mobile attendance render failed', e); } }, 0);
   for (const k in ppState) delete ppState[k];
   if (!attDate) attDate = attLocalToday();
   const dk = attDayKey(attDate); const todayS = attLocalToday();
