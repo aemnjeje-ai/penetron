@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#0F3B72">
+<meta name="robots" content="noindex">
+<title>تسجيل الحضور — بنترون الجبل الأخضر</title>
+<link rel="manifest" href="manifest.json">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap');
+:root{
+  --navy:#0F3B72;--navy-deep:#08233F;--gold:#F7941D;
+  --green:#1A6E47;--green-l:#E6F3EC;--red:#B8372A;--red-l:#FBEAE8;
+  --orange:#D97706;--orange-l:#FEF3E2;--blue:#1A649F;--blue-l:#E9F1F8;
+  --gray:#F1F3F5;--gray2:#DDE2E7;--gray3:#AEB8C2;--text:#0E2033;--text2:#5A6A7C;--white:#fff;
+  --radius:14px;--radius-sm:10px;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Cairo',Tahoma,Arial,sans-serif;background:var(--gray);color:var(--text);min-height:100vh}
+header{background:var(--navy);color:var(--white);padding:16px 18px 18px;border-bottom:3px solid var(--gold)}
+header h1{margin:0;font-size:18px;font-weight:900}
+header p{margin:2px 0 0;font-size:12px;opacity:.85}
+main{padding:16px;max-width:480px;margin:0 auto}
+.card{background:var(--white);border:1px solid var(--gray2);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+.who{font-size:15px;font-weight:700}.who b{color:var(--navy);font-size:19px;font-weight:900}
+.clock{font-size:13px;color:var(--text2);margin-top:2px}
+.btns{display:grid;gap:12px}
+.big{display:flex;align-items:center;justify-content:center;gap:10px;border:none;border-radius:var(--radius);padding:22px 12px;font-family:inherit;font-size:22px;font-weight:900;color:var(--white);cursor:pointer;width:100%}
+.big.in{background:var(--green)}.big.out{background:var(--navy)}
+.big:disabled{opacity:.5}
+.msg{border-radius:var(--radius-sm);padding:12px 14px;font-size:14.5px;font-weight:700;line-height:1.7;display:none}
+.msg.ok{display:block;background:var(--green-l);color:var(--green)}
+.msg.warn{display:block;background:var(--orange-l);color:var(--orange)}
+.msg.err{display:block;background:var(--red-l);color:var(--red)}
+.msg.info{display:block;background:var(--blue-l);color:var(--blue)}
+.queue{font-size:12.5px;color:var(--orange);font-weight:700;margin-top:8px;display:none}
+h2{font-size:14px;margin:0 0 8px;color:var(--navy)}
+.day{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px dashed var(--gray2);font-size:13.5px}
+.day:last-child{border-bottom:none}
+.day .p{color:var(--text2);font-size:12px}
+.day .t{white-space:nowrap;font-weight:700}
+.muted{color:var(--text2);font-size:12.5px;text-align:center;padding:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>✅ تسجيل الحضور</h1>
+  <p>بنترون الجبل الأخضر</p>
+</header>
+<main>
+  <div class="card" id="who-card">
+    <div class="who" id="who">جارٍ التحميل…</div>
+    <div class="clock" id="clock"></div>
+  </div>
+
+  <div class="card" id="act-card" style="display:none">
+    <div class="btns">
+      <button class="big in" id="btn-in"  onclick="checkin('in')">✅ وصلت للموقع</button>
+      <button class="big out" id="btn-out" onclick="checkin('out')">👋 مشيت من الموقع</button>
+    </div>
+    <div class="msg" id="msg" style="margin-top:12px"></div>
+    <div class="queue" id="queue"></div>
+  </div>
+
+  <div class="card" id="week-card" style="display:none">
+    <h2>📅 أيامك المسجّلة</h2>
+    <div id="week"></div>
+  </div>
+
+  <p class="muted">يُسجَّل موقعك مرة واحدة فقط عند الضغط على الزر، ولا يتم تتبّعك.</p>
+</main>
+
+<script>
+const SUPABASE_URL = 'https://bgvvlzyuflkcvzynzygq.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_I2P_pxog0x3KQF475FgySA_WfYCHMKK';   // المفتاح العام فقط — الصفحة لا تستطيع غير استدعاء دالتي الحضور
+const LS = { token: 'att_token', device: 'att_device', queue: 'att_queue' };
+const DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+
+function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+function rid() { const a = new Uint8Array(16); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
+
+// الرابط الشخصي: #t=... يُحفظ في الموبايل ثم يُزال من شريط العنوان
+(function initToken() {
+  const m = location.hash.match(/t=([A-Za-z0-9_-]{16,})/);
+  if (m) { store(LS.token, m[1]); history.replaceState(null, '', location.pathname); }
+  if (!store(LS.device)) store(LS.device, rid());
+})();
+const TOKEN = () => store(LS.token);
+const DEVICE = () => store(LS.device);
+
+function show(cls, text) { const el = document.getElementById('msg'); el.className = 'msg ' + cls; el.textContent = text; }
+function tick() { const d = new Date(); document.getElementById('clock').textContent = `${DAYS[d.getDay()]} ${d.toLocaleDateString('ar-LY')} — ${d.toLocaleTimeString('ar-LY', { hour: '2-digit', minute: '2-digit' })}`; }
+setInterval(tick, 20000); tick();
+
+async function rpc(fn, body) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error('http ' + r.status);
+  return r.json();
+}
+
+// ── طابور التسجيلات عند انقطاع النت ──
+function queueGet() { try { return JSON.parse(store(LS.queue) || '[]'); } catch (e) { return []; } }
+function queueSet(q) { store(LS.queue, JSON.stringify(q)); renderQueue(); }
+function renderQueue() {
+  const q = queueGet(), el = document.getElementById('queue');
+  el.style.display = q.length ? 'block' : 'none';
+  el.textContent = q.length ? `⏳ ${q.length} تسجيل محفوظ في الموبايل — سيُرسل تلقائياً عند توفر النت` : '';
+}
+async function flushQueue() {
+  const q = queueGet(); if (!q.length || !navigator.onLine) return;
+  const left = [];
+  for (const it of q) {
+    try { const res = await rpc('att_checkin', it); if (!res || res.ok === false) { /* رفض نهائي: لا نعيد المحاولة */ } }
+    catch (e) { left.push(it); }
+  }
+  queueSet(left);
+  if (!left.length) loadWeek();
+}
+window.addEventListener('online', flushQueue);
+
+function getPosition() {
+  return new Promise((ok, fail) => {
+    if (!navigator.geolocation) return fail(new Error('nogeo'));
+    navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
+  });
+}
+
+async function checkin(kind) {
+  const bIn = document.getElementById('btn-in'), bOut = document.getElementById('btn-out');
+  bIn.disabled = bOut.disabled = true;
+  show('info', '📍 جارٍ تحديد موقعك… لا تغلق الصفحة');
+  let pos;
+  try { pos = await getPosition(); }
+  catch (e) {
+    bIn.disabled = bOut.disabled = false;
+    show('err', e && e.code === 1 ? '⛔ لم تسمح بالموقع. افتح إعدادات المتصفح واسمح بالموقع لهذه الصفحة، ثم حاول مرة أخرى.' : '⚠️ تعذّر تحديد الموقع. تأكد أن الـ GPS (الموقع) شغّال وحاول مرة أخرى في مكان مكشوف.');
+    return;
+  }
+  const body = { p_token: TOKEN(), p_device: DEVICE(), p_kind: kind,
+    p_lat: pos.coords.latitude, p_lng: pos.coords.longitude, p_acc: Math.round(pos.coords.accuracy || 0),
+    p_client_at: new Date().toISOString() };
+  try {
+    const res = await rpc('att_checkin', body);
+    if (!res || res.ok === false) { show('err', '⛔ ' + ((res && res.msg) || 'لم يُقبل التسجيل')); }
+    else if (res.dup) { show('ok', '✔ ' + res.msg); }
+    else {
+      const what = kind === 'in' ? 'وصولك' : 'مغادرتك';
+      const where = res.project ? ` — ${res.project}` : '';
+      if (res.inside) show('ok', `✅ تم تسجيل ${what} الساعة ${res.time}${where}`);
+      else show('warn', `⚠️ سُجّل ${what} الساعة ${res.time}، لكنك ${res.project ? 'تبعد ' + res.distance + ' متر عن ' + res.project : 'لست قرب أي موقع مسجّل'}. سيراجعه المهندس.`);
+      loadWeek();
+    }
+  } catch (e) {
+    // لا نت: نحفظ التسجيل بوقته وموقعه، ويُرسل لاحقاً
+    const q = queueGet(); q.push(body); queueSet(q);
+    show('warn', `📶 لا يوجد نت الآن. حُفظ ${kind === 'in' ? 'وصولك' : 'مغادرتك'} في الموبايل الساعة ${new Date().toLocaleTimeString('ar-LY', { hour: '2-digit', minute: '2-digit' })} وسيُرسل وحده عند توفر النت. لا تحذف هذه الصفحة.`);
+  }
+  bIn.disabled = bOut.disabled = false;
+}
+
+async function loadWeek() {
+  try {
+    const res = await rpc('att_my_week', { p_token: TOKEN(), p_device: DEVICE() });
+    if (!res || !res.ok) return;
+    document.getElementById('who').innerHTML = `مرحباً <b>${String(res.name).replace(/[<>&]/g, '')}</b>`;
+    const box = document.getElementById('week');
+    document.getElementById('week-card').style.display = 'block';
+    box.innerHTML = (res.days || []).length ? res.days.map(d => {
+      const dt = new Date(d.day + 'T12:00:00');
+      return `<div class="day"><div><b>${DAYS[dt.getDay()]} ${d.day.slice(8)}/${d.day.slice(5, 7)}</b><div class="p">${(d.project || 'خارج المواقع').replace(/[<>&]/g, '')}</div></div>
+        <div class="t"><bdi>${d.in || '—'}</bdi> ← <bdi>${d.out || '—'}</bdi></div></div>`;
+    }).join('') : '<div class="muted">لا توجد أيام مسجّلة هذا الأسبوع بعد.</div>';
+  } catch (e) { /* بلا نت: نعرض ما نستطيع */ }
+}
+
+(function start() {
+  if (!TOKEN()) {
+    document.getElementById('who').textContent = '⛔ افتح الصفحة من الرابط الشخصي الذي وصلك على الواتساب.';
+    return;
+  }
+  document.getElementById('act-card').style.display = 'block';
+  document.getElementById('who').textContent = 'أهلاً بك';
+  renderQueue(); loadWeek(); flushQueue();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
