@@ -113,15 +113,22 @@ function renderQueue() {
 }
 async function flushQueue() {
   const q = queueGet(); if (!q.length || !navigator.onLine) return;
-  const left = [];
+  const left = [], sent = [];
   for (const it of q) {
-    try { const res = await rpc('att_checkin', it); if (!res || res.ok === false) { /* رفض نهائي: لا نعيد المحاولة */ } }
+    try { const res = await rpc('att_checkin', it); if (res && res.ok !== false) sent.push(it); /* الرفض النهائي لا يُعاد */ }
     catch (e) { left.push(it); }
   }
   queueSet(left);
+  if (sent.length) {
+    const t = sent.map(it => new Date(it.p_client_at).toLocaleTimeString('ar-LY', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Tripoli' })).join('، ');
+    show('ok', `✔ رجع النت ووصل تسجيلك المحفوظ (الساعة ${t}) إلى المنظومة.`);
+  }
   if (!left.length) loadWeek();
 }
 window.addEventListener('online', flushQueue);
+// بعض الموبايلات (iPhone خاصة) لا تُبلغ برجوع النت: نحاول عند فتح الصفحة وكل 30 ثانية
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flushQueue(); });
+setInterval(flushQueue, 30000);
 
 function getPosition() {
   return new Promise((ok, fail) => {
