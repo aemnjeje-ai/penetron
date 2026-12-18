@@ -140,16 +140,18 @@ function getPosition() {
 async function checkin(kind) {
   const bIn = document.getElementById('btn-in'), bOut = document.getElementById('btn-out');
   bIn.disabled = bOut.disabled = true;
-  show('info', '📍 جارٍ تحديد موقعك… لا تغلق الصفحة');
-  let pos;
-  try { pos = await getPosition(); }
+  // جهاز ثابت (كمبيوتر الصالة): الجهاز نفسه دليل المكان، لا نطلب الموقع
+  let fixed = null; try { fixed = localStorage.getItem('att_fixed'); } catch (e) {}
+  let pos = null;
+  if (!fixed) show('info', '📍 جارٍ تحديد موقعك… لا تغلق الصفحة');
+  if (!fixed) try { pos = await getPosition(); }
   catch (e) {
     bIn.disabled = bOut.disabled = false;
     show('err', e && e.code === 1 ? '⛔ لم تسمح بالموقع. افتح إعدادات المتصفح واسمح بالموقع لهذه الصفحة، ثم حاول مرة أخرى.' : '⚠️ تعذّر تحديد الموقع. تأكد أن الـ GPS (الموقع) شغّال وحاول مرة أخرى في مكان مكشوف.');
     return;
   }
   const body = { p_token: TOKEN(), p_device: DEVICE(), p_kind: kind,
-    p_lat: pos.coords.latitude, p_lng: pos.coords.longitude, p_acc: Math.round(pos.coords.accuracy || 0),
+    p_lat: pos ? pos.coords.latitude : null, p_lng: pos ? pos.coords.longitude : null, p_acc: pos ? Math.round(pos.coords.accuracy || 0) : null,
     p_client_at: new Date().toISOString() };
   try {
     const res = await rpc('att_checkin', body);
@@ -174,7 +176,9 @@ async function loadWeek() {
   try {
     const res = await rpc('att_my_week', { p_token: TOKEN(), p_device: DEVICE() });
     if (!res || !res.ok) return;
-    document.getElementById('who').innerHTML = `مرحباً <b>${String(res.name).replace(/[<>&]/g, '')}</b>`;
+    try { if (res.fixed) localStorage.setItem('att_fixed', res.fixed); else localStorage.removeItem('att_fixed'); } catch (e) {}
+    document.getElementById('who').innerHTML = `مرحباً <b>${String(res.name).replace(/[<>&]/g, '')}</b>`
+      + (res.fixed ? `<div style="font-size:12.5px;font-weight:600;margin-top:2px">🖥️ ${String(res.fixed).replace(/[<>&]/g, '')} — يُسجَّل من هذا الجهاز فقط</div>` : '');
     const box = document.getElementById('week');
     document.getElementById('week-card').style.display = 'block';
     box.innerHTML = (res.days || []).length ? res.days.map(d => {
