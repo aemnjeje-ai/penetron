@@ -140,16 +140,18 @@ function getPosition() {
 async function checkin(kind) {
   const bIn = document.getElementById('btn-in'), bOut = document.getElementById('btn-out');
   bIn.disabled = bOut.disabled = true;
-  show('info', '📍 جارٍ تحديد موقعك… لا تغلق الصفحة');
-  let pos;
-  try { pos = await getPosition(); }
+  // جهاز ثابت (كمبيوتر الصالة): الجهاز نفسه دليل المكان، لا نطلب الموقع
+  let fixed = null; try { fixed = localStorage.getItem('att_fixed'); } catch (e) {}
+  let pos = null;
+  if (!fixed) show('info', '📍 جارٍ تحديد موقعك… لا تغلق الصفحة');
+  if (!fixed) try { pos = await getPosition(); }
   catch (e) {
     bIn.disabled = bOut.disabled = false;
     show('err', e && e.code === 1 ? '⛔ لم تسمح بالموقع. افتح إعدادات المتصفح واسمح بالموقع لهذه الصفحة، ثم حاول مرة أخرى.' : '⚠️ تعذّر تحديد الموقع. تأكد أن الـ GPS (الموقع) شغّال وحاول مرة أخرى في مكان مكشوف.');
     return;
   }
   const body = { p_token: TOKEN(), p_device: DEVICE(), p_kind: kind,
-    p_lat: pos.coords.latitude, p_lng: pos.coords.longitude, p_acc: Math.round(pos.coords.accuracy || 0),
+    p_lat: pos ? pos.coords.latitude : null, p_lng: pos ? pos.coords.longitude : null, p_acc: pos ? Math.round(pos.coords.accuracy || 0) : null,
     p_client_at: new Date().toISOString() };
   try {
     const res = await rpc('att_checkin', body);
@@ -173,8 +175,15 @@ async function checkin(kind) {
 async function loadWeek() {
   try {
     const res = await rpc('att_my_week', { p_token: TOKEN(), p_device: DEVICE() });
-    if (!res || !res.ok) return;
-    document.getElementById('who').innerHTML = `مرحباً <b>${String(res.name).replace(/[<>&]/g, '')}</b>`;
+    if (!res || !res.ok) {
+      // لا نترك العامل يضغط على رابط ميت: نوضح السبب
+      document.getElementById('who').innerHTML = '⛔ <b>هذا الرابط لا يعمل</b><div style="font-size:13px;font-weight:600;margin-top:4px;line-height:1.8">إما أنه قديم (صدر لك رابط أحدث)، أو أُوقف، أو مربوط بموبايل آخر. اطلب من المهندس أو الإدارة رابطاً جديداً، وافتحه هو بدل هذا.</div>';
+      document.getElementById('act-card').style.display = 'none';
+      return;
+    }
+    try { if (res.fixed) localStorage.setItem('att_fixed', res.fixed); else localStorage.removeItem('att_fixed'); } catch (e) {}
+    document.getElementById('who').innerHTML = `مرحباً <b>${String(res.name).replace(/[<>&]/g, '')}</b>`
+      + (res.fixed ? `<div style="font-size:12.5px;font-weight:600;margin-top:2px">🖥️ ${String(res.fixed).replace(/[<>&]/g, '')} — يُسجَّل من هذا الجهاز فقط</div>` : '');
     const box = document.getElementById('week');
     document.getElementById('week-card').style.display = 'block';
     box.innerHTML = (res.days || []).length ? res.days.map(d => {
@@ -182,7 +191,10 @@ async function loadWeek() {
       return `<div class="day"><div><b>${DAYS[dt.getDay()]} ${d.day.slice(8)}/${d.day.slice(5, 7)}</b><div class="p">${(d.project || 'خارج المواقع').replace(/[<>&]/g, '')}</div></div>
         <div class="t"><bdi>${d.in || '—'}</bdi> ← <bdi>${d.out || '—'}</bdi></div></div>`;
     }).join('') : '<div class="muted">لا توجد أيام مسجّلة هذا الأسبوع بعد.</div>';
-  } catch (e) { /* بلا نت: نعرض ما نستطيع */ }
+  } catch (e) {
+    // بلا نت: الأزرار تبقى تعمل (التسجيل يُحفظ ويُرسل لاحقاً)، لكن لا نعرف الاسم الآن
+    if (document.getElementById('who').textContent === 'أهلاً بك') document.getElementById('who').innerHTML = 'أهلاً بك <div style="font-size:12.5px;font-weight:600;margin-top:2px">📶 لا يوجد نت الآن — يمكنك التسجيل، ويُرسل وحده عند رجوع النت.</div>';
+  }
 }
 
 (function start() {

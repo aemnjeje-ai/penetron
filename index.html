@@ -298,6 +298,8 @@ tbody td{padding:10px 12px;vertical-align:middle}
 .mm-pin{font-size:30px;line-height:34px;text-align:center;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
 .mm-info{font-size:12.5px;margin-top:6px;color:var(--text);line-height:1.8}
 @media(max-width:700px){.mm-map{height:330px}}
+.mob-fixed{margin-top:12px;border-top:1px solid var(--gray2);padding-top:10px}
+.mob-late{background:var(--red-l)}
 .mob-missing{margin-top:8px;font-size:12.5px;font-weight:700;color:var(--orange);background:var(--orange-l);border-radius:var(--radius-xs);padding:6px 10px}
 .cust-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
 .cust-card{border:1px solid var(--gray2);border-top:4px solid var(--orange);border-radius:var(--radius-sm);padding:12px;background:var(--white,#fff);box-shadow:0 1px 3px rgba(16,36,70,.06)}
@@ -720,7 +722,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 60</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 61</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -13892,7 +13894,11 @@ async function mobLoad(force) {
     if (force || !MOB.sites) { const r = await sb.from('att_sites').select('*').order('project'); if (r.error) throw r.error; MOB.sites = r.data || [];
       const lg = await sb.from('att_site_log').select('project,source,by_name,at').order('at', { ascending: false }).limit(300); MOB.siteLog = lg.error ? [] : (lg.data || []); }
     if (force || !MOB.engineers) { const r = await sb.from('att_engineers').select('id,name,device_id,active,created_at').order('name'); MOB.engineers = r.error ? [] : (r.data || []); }
-    if (force || !MOB.workers) { const r = await sb.from('att_workers').select('id,name,device_id,active,created_at').order('name'); if (r.error) throw r.error; MOB.workers = r.data || []; }
+    if (force || !MOB.workers) { const r = await sb.from('att_workers').select('id,name,device_id,active,created_at,fixed_place').order('name'); if (r.error) throw r.error; MOB.workers = r.data || []; }
+    if (force || !MOB.fixedWeek || MOB.fixedWeek.day !== attDate) {
+      const r = await sb.from('att_checkins').select('worker_name,kind,client_at,day,project').eq('fixed', true).gte('day', attShift(attDate, -6)).lte('day', attDate).order('client_at');
+      MOB.fixedWeek = { day: attDate, rows: r.error ? [] : (r.data || []) };
+    }
     if (force || !MOB.checkins[attDate]) {
       const r = await sb.from('att_checkins').select('*').eq('day', attDate).order('client_at');
       if (r.error) throw r.error; MOB.checkins[attDate] = r.data || [];
@@ -13905,12 +13911,12 @@ function mobSheetNames() {
   const from = attShift(attDate, -28);
   db.weeks.filter(w => w.endDate && w.endDate >= from && w.startDate <= attShift(attDate, 7)).forEach(w => attRows(w).forEach(r => set.add(r.name)));
   // العمال اليوميون النشطون في الموارد البشرية حتى لو لم يدخلوا أي كشف بعد
-  (db.employees || []).forEach(e => { const n = (e.name || '').trim(); if (n && e.type === 'يومي' && e.status !== 'غير نشط') set.add(n); });
+  (db.employees || []).forEach(e => { const n = (e.name || '').trim(); if (n && ['يومي', 'أسبوعي', 'دائم'].includes(e.type) && e.status !== 'غير نشط') set.add(n); });
   return [...set].sort((a, b) => a.localeCompare(b, 'ar'));
 }
 // One line per worker for the selected day: arrival, departure, decision and flags
 function mobDayRows() {
-  const list = MOB.checkins[attDate] || [], by = {};
+  const list = (MOB.checkins[attDate] || []).filter(c => !c.fixed), by = {};   // الدوام الثابت يُعرض في قسمه
   list.forEach(c => { (by[c.worker_name] = by[c.worker_name] || []).push(c); });
   const weeks = attWeeksFor(attDate), dk = attDayKey(attDate);
   return Object.entries(by).map(([name, cs]) => {
@@ -13959,7 +13965,8 @@ async function mobRender(force) {
   if (MOB.tab === 'today') {
     const rows = mobDayRows(), dk = attDayKey(attDate);
     const linked = new Set((MOB.workers || []).filter(w => w.active).map(w => w.name));
-    const missing = [...linked].filter(n => !rows.some(r => r.name === n));
+    const fixedNames = new Set((MOB.workers || []).filter(w => w.fixed_place).map(w => w.name));
+    const missing = [...linked].filter(n => !fixedNames.has(n) && !rows.some(r => r.name === n));
     inner = `<div class="mob-muted" style="text-align:start;margin-bottom:6px">تسجيلات يوم <b>${ATT_DAYNAMES[dk]} ${attDate}</b> — يوم كامل إن غادر الساعة 13:00 أو بعدها، ونصف يوم إن غادر قبلها.</div>`
       + (rows.length ? `<div class="tw"><table class="mob-tbl"><thead><tr><th><input type="checkbox" onclick="document.querySelectorAll('.mob-sel:not(:disabled)').forEach(c=>c.checked=this.checked)"></th><th>العامل</th><th>الموقع</th><th>وصول</th><th>مغادرة</th><th>يُسجَّل كـ</th><th>في الكشف الآن</th><th>ملاحظات</th></tr></thead><tbody>
         ${rows.map((r, i) => { const lock = !r.wk || !r.row || r.wk.transferred || r.row.dup || !r.proj;
@@ -13980,17 +13987,20 @@ async function mobRender(force) {
           <button class="btn btn-sm" onclick="mobApprove(false)">✖ رفض المحدد</button>
           <button class="btn btn-green btn-sm" onclick="mobApprove(true)">✔ اعتماد المحدد في كشف الأجور</button></div>`
         : '<p class="mob-muted">لا توجد تسجيلات من الموبايل لهذا اليوم.</p>')
-      + (missing.length ? `<div class="mob-missing">⚠️ عندهم رابط ولم يسجّلوا اليوم: ${missing.map(esc).join('، ')}</div>` : '');
+      + (missing.length ? `<div class="mob-missing">⚠️ عندهم رابط ولم يسجّلوا اليوم: ${missing.map(esc).join('، ')}</div>` : '')
+      + mobFixedHtml();
     MOB.rows = rows;
   } else if (MOB.tab === 'workers') {
     const W = MOB.workers || [], names = [...new Set([...mobSheetNames(), ...W.map(w => w.name)])].sort((a, b) => a.localeCompare(b, 'ar'));
     inner = `<div class="mob-muted" style="text-align:start;margin-bottom:6px">كل عامل يأخذ رابطاً شخصياً واحداً يُربط بأول موبايل يفتحه. الرابط لا يُحفظ في المنظومة — لإرساله مرة أخرى أصدر رابطاً جديداً (يُلغى القديم).</div>
       <div class="tw"><table class="mob-tbl"><thead><tr><th>العامل</th><th>الحالة</th><th></th></tr></thead><tbody>
       ${names.map(n => { const w = W.find(x => x.name === n);
-        const st = !w ? '<span class="mob-muted">بلا رابط</span>' : !w.active ? '<span class="mob-bad">موقوف</span>' : w.device_id ? '<span class="mob-ok">✔ مربوط بموبايل</span>' : '<span style="color:var(--orange)">أُرسل الرابط — لم يُفتح بعد</span>';
+        const st = (!w ? '<span class="mob-muted">بلا رابط</span>' : !w.active ? '<span class="mob-bad">موقوف</span>' : w.device_id ? `<span class="mob-ok">✔ مربوط ${w.fixed_place ? 'بجهاز' : 'بموبايل'}</span>` : '<span style="color:var(--orange)">أُرسل الرابط — لم يُفتح بعد</span>')
+          + (w && w.fixed_place ? `<div class="mob-eng">🖥️ جهاز ثابت: ${esc(w.fixed_place)}</div>` : '');
         return `<tr><td><b>${esc(n)}</b></td><td>${st}</td><td><div style="display:flex;gap:4px;flex-wrap:wrap">
           <button class="btn btn-sm btn-green" onclick="mobIssue('${escJs(n)}')">${w ? '🔁 رابط جديد' : '🔗 إصدار رابط'}</button>
           ${w && w.device_id ? `<button class="btn btn-sm" onclick="mobUnbind('${w.id}','${escJs(n)}')" title="إن غيّر العامل موبايله">📱 فك الربط</button>` : ''}
+          ${w ? `<button class="btn btn-sm" onclick="mobFixed('${w.id}','${escJs(n)}',${w.fixed_place ? 'true' : 'false'})" title="موظف يسجّل من كمبيوتر ثابت بلا GPS">${w.fixed_place ? '📱 إلغاء الجهاز الثابت' : '🖥️ جهاز ثابت'}</button>` : ''}
           ${w ? `<button class="btn btn-sm" onclick="mobActive('${w.id}',${!w.active})">${w.active ? '⏸ إيقاف' : '▶ تفعيل'}</button>` : ''}</div></td></tr>`; }).join('')}
       </tbody></table></div>`;
   } else if (MOB.tab === 'eng') {
@@ -14182,16 +14192,59 @@ async function mobHash(t) { const b = await crypto.subtle.digest('SHA-256', new 
 async function mobIssue(name) {
   const w = (MOB.workers || []).find(x => x.name === name);
   if (w && !confirm(`إصدار رابط جديد لـ «${name}»؟\nالرابط القديم يتوقف فوراً، ويُفك ربط موبايله حتى يفتح الرابط الجديد.`)) return;
+  let fixed = w ? w.fixed_place : null;
+  if (!w) { const emp = (db.employees || []).find(e => (e.name || '').trim() === name);
+    if (emp && emp.type !== 'يومي' && confirm(`«${name}» موظف ${emp.type || ''}.\nهل يسجّل حضوره من كمبيوتر ثابت في الشركة (مثل كمبيوتر صالة العرض) بدل موبايله؟`)) {
+      fixed = (prompt('اسم المكان:', 'صالة العرض') || '').trim() || null; } }
   const tok = mobToken(), h = await mobHash(tok);
   const res = w ? await sb.from('att_workers').update({ token_hash: h, device_id: null, active: true }).eq('id', w.id)
-                : await sb.from('att_workers').insert({ name, token_hash: h });
+                : await sb.from('att_workers').insert({ name, token_hash: h, fixed_place: fixed });
   if (res.error) { alert('تعذّر إصدار الرابط: ' + res.error.message); return; }
   const link = new URL('checkin/', location.href.split('#')[0].replace(/[^/]*$/, '')).href + '#t=' + tok;
-  logActivity('إصدار رابط حضور', name);
+  logActivity('إصدار رابط حضور', name + (fixed ? ' (جهاز ثابت: ' + fixed + ')' : ''));
+  if (fixed) {
+    alert(`✅ أُصدر رابط «${name}» — ${fixed}.\n\nالرابط يُربط بأول جهاز يفتحه. افتحه الآن على كمبيوتر ${fixed} نفسه:\n• إن كنت الآن على ذلك الكمبيوتر: اضغط موافق وستُفتح الصفحة، ثم أضفها للمفضلة (Ctrl+D).\n• إن لم تكن عليه: سيُنسخ الرابط، أرسله لنفسك وافتحه هناك.\n\nلا تفتحه على أي جهاز آخر قبل ذلك.`);
+    if (confirm(`هل أنت الآن على كمبيوتر ${fixed}؟\nموافق = افتح الصفحة هنا واربط هذا الكمبيوتر\nإلغاء = انسخ الرابط فقط`)) window.open(link, '_blank', 'noopener');
+    else { try { await navigator.clipboard.writeText(link); alert('نُسخ الرابط'); } catch (e) { prompt('انسخ الرابط:', link); } }
+    await mobRender(true); return;
+  }
   const msg = `السلام عليكم ${name}،\nهذا رابط تسجيل حضورك اليومي في بنترون الجبل الأخضر (خاص بك وحدك، لا ترسله لأحد):\n${link}\n\n• افتحه من موبايلك واسمح بالموقع.\n• أضفه للشاشة الرئيسية (مشاركة ← إضافة إلى الشاشة الرئيسية).\n• اضغط «وصلت» عند الوصول للموقع و«مشيت» عند المغادرة.\n• إذا ما فيه نت، اضغط عادي — يتسجّل ويُرسل وحده عند رجوع النت.`;
   if (confirm(`✅ أُصدر رابط «${name}».\n\nموافق = فتح واتساب برسالة جاهزة\nإلغاء = نسخ الرابط فقط`)) window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
   else { try { await navigator.clipboard.writeText(link); alert('نُسخ الرابط'); } catch (e) { prompt('انسخ الرابط:', link); } }
   await mobRender(true);
+}
+async function mobFixed(id, name, isFixed) {
+  let place = null;
+  if (isFixed) { if (!confirm(`إلغاء الجهاز الثابت لـ «${name}»؟ سيحتاج GPS من موبايله مثل العمال، ورابط جديد.`)) return; }
+  else { place = (prompt(`«${name}» يسجّل من كمبيوتر ثابت بلا GPS.\nاسم المكان:`, 'صالة العرض') || '').trim(); if (!place) return;
+    if (!confirm('تنبيه: الرابط الحالي قد يكون مربوطاً بموبايله. الأفضل بعد هذا إصدار «رابط جديد» وفتحه على الكمبيوتر الثابت. متابعة؟')) return; }
+  const r = await sb.from('att_workers').update({ fixed_place: place }).eq('id', id); if (r.error) { alert(r.error.message); return; }
+  logActivity('حضور بجهاز ثابت', `${name}: ${place || 'إلغاء'}`); await mobRender(true);
+}
+// قسم الدوام الثابت: آخر 7 أيام مع التأخير عن وقت الفتح
+function mobOpenTime() { return /^\d\d:\d\d$/.test(db.mobOpenTime || '') ? db.mobOpenTime : '08:30'; }
+function mobSetOpenTime() {
+  const v = (prompt('وقت بداية الدوام (لحساب التأخير)، مثل 08:30:', mobOpenTime()) || '').trim(); if (!v) return;
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) { alert('اكتب الوقت بالشكل 08:30'); return; }
+  db.mobOpenTime = v; save(); mobRender();
+}
+function mobFixedHtml() {
+  const W = (MOB.workers || []).filter(w => w.fixed_place && w.active); if (!W.length) return '';
+  const rows = (MOB.fixedWeek && MOB.fixedWeek.rows) || [], open = mobOpenTime();
+  const days = Array.from({ length: 7 }, (_, i) => attShift(attDate, i - 6));
+  const mins = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const cell = (n, d) => {
+    const cs = rows.filter(c => c.worker_name === n && c.day === d); if (!cs.length) return `<td class="mob-muted">${attDayKey(d) === 'fri' ? 'جمعة' : '—'}</td>`;
+    const i = cs.filter(c => c.kind === 'in')[0], o = cs.filter(c => c.kind === 'out').slice(-1)[0];
+    const it = i ? mobTime(i.client_at) : '', ot = o ? mobTime(o.client_at) : '', late = it && mins(it) > mins(open) ? mins(it) - mins(open) : 0;
+    return `<td${late ? ' class="mob-late"' : ''}><bdi>${it || '—'}</bdi> ← <bdi>${ot || '—'}</bdi>${late ? `<div class="mob-bad" style="font-size:11px">متأخر ${late} د</div>` : ''}</td>`;
+  };
+  return `<div class="mob-fixed"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+      <b>🖥️ الدوام الثابت — آخر 7 أيام</b><button class="btn btn-sm" onclick="mobSetOpenTime()">⏰ بداية الدوام <bdi>${open}</bdi></button></div>
+    <div class="tw"><table class="mob-tbl"><thead><tr><th>الموظف</th>${days.map(d => `<th>${ATT_DAYNAMES[attDayKey(d)]}<div style="margin:0;font-size:11px;opacity:.75"><bdi>${d.slice(8)}/${d.slice(5, 7)}</bdi></div></th>`).join('')}<th>التأخير</th></tr></thead><tbody>
+    ${W.map(w => { const tot = days.reduce((a, d) => { const i = rows.find(c => c.worker_name === w.name && c.day === d && c.kind === 'in'); const t = i ? mobTime(i.client_at) : ''; return a + (t && mins(t) > mins(open) ? mins(t) - mins(open) : 0); }, 0);
+      return `<tr><td><b>${esc(w.name)}</b><div class="mob-muted" style="margin:0;text-align:start">${esc(w.fixed_place)}</div></td>${days.map(d => cell(w.name, d)).join('')}<td>${tot ? `<b class="mob-bad"><bdi>${tot}</bdi> د</b>` : '<span class="mob-ok">—</span>'}</td></tr>`; }).join('')}
+    </tbody></table></div></div>`;
 }
 async function mobUnbind(id, name) {
   if (!confirm(`فك ربط موبايل «${name}»؟ أول موبايل يفتح رابطه بعد ذلك يُربط به.`)) return;
