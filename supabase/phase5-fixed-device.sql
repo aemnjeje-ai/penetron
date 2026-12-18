@@ -156,3 +156,10 @@ end $function$;
 --   1) أعد إنشاء att_checkin من phase4-shared-sites.sql و att_my_week من phase2-attendance.sql
 --   2) alter table public.att_checkins drop column if exists fixed;
 --      alter table public.att_workers  drop column if exists fixed_place;
+
+-- ═══ 61-ب: آخر فتح للرابط (att_workers.seen_at) ═══
+-- att_my_week يسجّل وقت الفتح ولا يربط الجهاز؛ الربط يبقى عند أول تسجيل حضور.
+alter table public.att_workers add column if not exists seen_at timestamptz;
+-- (نسخة att_my_week المطبّقة = النسخة أعلاه + السطر التالي قبل return:)
+--   update public.att_workers set seen_at = now() where id = w.id;
+-- للرجوع: alter table public.att_workers drop column if exists seen_at;  ثم أعد att_my_week أعلاه.

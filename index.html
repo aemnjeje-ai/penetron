@@ -722,7 +722,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 61</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 61-ب</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -13894,7 +13894,7 @@ async function mobLoad(force) {
     if (force || !MOB.sites) { const r = await sb.from('att_sites').select('*').order('project'); if (r.error) throw r.error; MOB.sites = r.data || [];
       const lg = await sb.from('att_site_log').select('project,source,by_name,at').order('at', { ascending: false }).limit(300); MOB.siteLog = lg.error ? [] : (lg.data || []); }
     if (force || !MOB.engineers) { const r = await sb.from('att_engineers').select('id,name,device_id,active,created_at').order('name'); MOB.engineers = r.error ? [] : (r.data || []); }
-    if (force || !MOB.workers) { const r = await sb.from('att_workers').select('id,name,device_id,active,created_at,fixed_place').order('name'); if (r.error) throw r.error; MOB.workers = r.data || []; }
+    if (force || !MOB.workers) { const r = await sb.from('att_workers').select('id,name,device_id,active,created_at,fixed_place,seen_at').order('name'); if (r.error) throw r.error; MOB.workers = r.data || []; }
     if (force || !MOB.fixedWeek || MOB.fixedWeek.day !== attDate) {
       const r = await sb.from('att_checkins').select('worker_name,kind,client_at,day,project').eq('fixed', true).gte('day', attShift(attDate, -6)).lte('day', attDate).order('client_at');
       MOB.fixedWeek = { day: attDate, rows: r.error ? [] : (r.data || []) };
@@ -13992,10 +13992,11 @@ async function mobRender(force) {
     MOB.rows = rows;
   } else if (MOB.tab === 'workers') {
     const W = MOB.workers || [], names = [...new Set([...mobSheetNames(), ...W.map(w => w.name)])].sort((a, b) => a.localeCompare(b, 'ar'));
-    inner = `<div class="mob-muted" style="text-align:start;margin-bottom:6px">كل عامل يأخذ رابطاً شخصياً واحداً يُربط بأول موبايل يفتحه. الرابط لا يُحفظ في المنظومة — لإرساله مرة أخرى أصدر رابطاً جديداً (يُلغى القديم).</div>
+    inner = `<div class="mob-muted" style="text-align:start;margin-bottom:6px">كل عامل يأخذ رابطاً شخصياً واحداً يُربط بأول موبايل يسجّل منه حضوراً. الرابط لا يُحفظ في المنظومة — لإرساله مرة أخرى أصدر رابطاً جديداً (يُلغى القديم).</div>
       <div class="tw"><table class="mob-tbl"><thead><tr><th>العامل</th><th>الحالة</th><th></th></tr></thead><tbody>
       ${names.map(n => { const w = W.find(x => x.name === n);
-        const st = (!w ? '<span class="mob-muted">بلا رابط</span>' : !w.active ? '<span class="mob-bad">موقوف</span>' : w.device_id ? `<span class="mob-ok">✔ مربوط ${w.fixed_place ? 'بجهاز' : 'بموبايل'}</span>` : '<span style="color:var(--orange)">أُرسل الرابط — لم يُفتح بعد</span>')
+        const st = (!w ? '<span class="mob-muted">بلا رابط</span>' : !w.active ? '<span class="mob-bad">موقوف</span>' : w.device_id ? `<span class="mob-ok">✔ سجّل ومربوط ${w.fixed_place ? 'بجهاز' : 'بموبايل'}</span>` : w.seen_at ? `<span style="color:var(--blue)">✔ فتح الرابط — لم يسجّل حضوراً بعد</span>` : '<span style="color:var(--orange)">أُرسل الرابط — لم يُفتح بعد</span>')
+          + (w && w.seen_at ? `<div class="mob-muted" style="margin:0;text-align:start">آخر فتح: <bdi>${new Date(w.seen_at).toLocaleString('en-GB', { timeZone: 'Africa/Tripoli', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</bdi></div>` : '')
           + (w && w.fixed_place ? `<div class="mob-eng">🖥️ جهاز ثابت: ${esc(w.fixed_place)}</div>` : '');
         return `<tr><td><b>${esc(n)}</b></td><td>${st}</td><td><div style="display:flex;gap:4px;flex-wrap:wrap">
           <button class="btn btn-sm btn-green" onclick="mobIssue('${escJs(n)}')">${w ? '🔁 رابط جديد' : '🔗 إصدار رابط'}</button>
@@ -14046,7 +14047,7 @@ async function mobEngIssue(id) {
   if (res.error) { alert('تعذّر إصدار الرابط: ' + res.error.message); return; }
   const link = new URL('eng/', location.href.split('#')[0].replace(/[^/]*$/, '')).href + '#e=' + tok;
   logActivity('إصدار رابط مهندس مشرف', name);
-  const msg = `م. ${name}،\nهذا رابطك الخاص لمتابعة حضور العمال في بنترون الجبل الأخضر (لا ترسله لأحد):\n${link}\n\n• افتحه من موبايلك واسمح بالموقع، وأضفه للشاشة الرئيسية.\n• «📍 أنا في أي موقع؟» يختار المشروع الذي أنت فيه.\n• تشوف من سجّل وصوله ومغادرته، وتختار لكل عامل: يوم كامل / نصف يوم / غياب.\n• إن كان المشروع بلا موقع، احفظ موقعه وأنت داخله.`;
+  const msg = `م. ${name}،\nهذا رابطك الخاص لمتابعة حضور العمال في بنترون الجبل الأخضر (لا ترسله لأحد):\n${link}\n\n• افتحه من موبايلك واسمح بالموقع (يُربط بموبايلك من أول فتح)، وافتحه كل مرة من هذه الرسالة.\n• «📍 أنا في أي موقع؟» يختار المشروع الذي أنت فيه.\n• تشوف من سجّل وصوله ومغادرته، وتختار لكل عامل: يوم كامل / نصف يوم / غياب.\n• إن كان المشروع بلا موقع، احفظ موقعه وأنت داخله.`;
   if (confirm(`✅ أُصدر رابط م. ${name}.\n\nموافق = فتح واتساب برسالة جاهزة\nإلغاء = نسخ الرابط فقط`)) window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
   else { try { await navigator.clipboard.writeText(link); alert('نُسخ الرابط'); } catch (x) { prompt('انسخ الرابط:', link); } }
   await mobRender(true);
@@ -14208,7 +14209,7 @@ async function mobIssue(name) {
     else { try { await navigator.clipboard.writeText(link); alert('نُسخ الرابط'); } catch (e) { prompt('انسخ الرابط:', link); } }
     await mobRender(true); return;
   }
-  const msg = `السلام عليكم ${name}،\nهذا رابط تسجيل حضورك اليومي في بنترون الجبل الأخضر (خاص بك وحدك، لا ترسله لأحد):\n${link}\n\n• افتحه من موبايلك واسمح بالموقع.\n• أضفه للشاشة الرئيسية (مشاركة ← إضافة إلى الشاشة الرئيسية).\n• اضغط «وصلت» عند الوصول للموقع و«مشيت» عند المغادرة.\n• إذا ما فيه نت، اضغط عادي — يتسجّل ويُرسل وحده عند رجوع النت.`;
+  const msg = `السلام عليكم ${name}،\nهذا رابط تسجيل حضورك اليومي في بنترون الجبل الأخضر (خاص بك وحدك، لا ترسله لأحد):\n${link}\n\n• افتحه من موبايلك واسمح بالموقع. أول ضغطة «وصلت» تربطه بموبايلك.\n• كل يوم افتحه من نفس هذه الرسالة في الواتساب.\n• اضغط «وصلت» عند الوصول للموقع و«مشيت» عند المغادرة.\n• إذا ما فيه نت، اضغط عادي — يتسجّل ويُرسل وحده عند رجوع النت.`;
   if (confirm(`✅ أُصدر رابط «${name}».\n\nموافق = فتح واتساب برسالة جاهزة\nإلغاء = نسخ الرابط فقط`)) window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
   else { try { await navigator.clipboard.writeText(link); alert('نُسخ الرابط'); } catch (e) { prompt('انسخ الرابط:', link); } }
   await mobRender(true);
@@ -14247,7 +14248,7 @@ function mobFixedHtml() {
     </tbody></table></div></div>`;
 }
 async function mobUnbind(id, name) {
-  if (!confirm(`فك ربط موبايل «${name}»؟ أول موبايل يفتح رابطه بعد ذلك يُربط به.`)) return;
+  if (!confirm(`فك ربط موبايل «${name}»؟ أول موبايل يسجّل من رابطه بعد ذلك يُربط به.`)) return;
   const r = await sb.from('att_workers').update({ device_id: null }).eq('id', id); if (r.error) { alert(r.error.message); return; }
   logActivity('فك ربط موبايل حضور', name); await mobRender(true);
 }
