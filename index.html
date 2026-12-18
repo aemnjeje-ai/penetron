@@ -13856,6 +13856,8 @@ function mobSheetNames() {
   const set = new Set();
   const from = attShift(attDate, -28);
   db.weeks.filter(w => w.endDate && w.endDate >= from && w.startDate <= attShift(attDate, 7)).forEach(w => attRows(w).forEach(r => set.add(r.name)));
+  // العمال اليوميون النشطون في الموارد البشرية حتى لو لم يدخلوا أي كشف بعد
+  (db.employees || []).forEach(e => { const n = (e.name || '').trim(); if (n && e.type === 'يومي' && e.status !== 'غير نشط') set.add(n); });
   return [...set].sort((a, b) => a.localeCompare(b, 'ar'));
 }
 // One line per worker for the selected day: arrival, departure, decision and flags
@@ -13913,7 +13915,7 @@ async function mobRender(force) {
             <option value="1" ${r.frac === 1 ? 'selected' : ''}>يوم كامل</option><option value="0.5" ${r.frac === 0.5 ? 'selected' : ''}>نصف يوم</option>
             <option value="" ${r.frac == null ? 'selected' : ''}>— قرّر —</option><option value="absent">غياب</option></select></td>
           <td>${r.same ? '<span class="mob-ok">✔ مطابق</span>' : esc(r.cur || '—')}</td>
-          <td class="mob-notes">${r.done ? '<span class="mob-ok">معتمد</span> ' : ''}${!r.wk || !r.row ? '<span class="mob-bad">غير موجود في كشف الأجور لهذا اليوم</span> ' : ''}${r.wk && r.wk.transferred ? '<span class="mob-bad">الأسبوع منقول للمحاسبة</span> ' : ''}${r.flags.map(f => `<span>${esc(f)}</span>`).join(' ')}</td></tr>`; }).join('')}
+          <td class="mob-notes">${r.done ? '<span class="mob-ok">معتمد</span> ' : ''}${!r.wk || !r.row ? '<span class="mob-bad">غير موجود في كشف الأجور لهذا اليوم — أضفه للكشف من قائمة الحضور بالأسفل ثم اضغط 🔄</span> ' : ''}${r.wk && r.wk.transferred ? '<span class="mob-bad">الأسبوع منقول للمحاسبة</span> ' : ''}${r.flags.map(f => `<span>${esc(f)}</span>`).join(' ')}</td></tr>`; }).join('')}
         </tbody></table></div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap">
           <button class="btn btn-sm" onclick="mobApprove(false)">✖ رفض المحدد</button>
