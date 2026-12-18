@@ -291,6 +291,11 @@ tbody td{padding:10px 12px;vertical-align:middle}
 .mob-flag td{background:var(--orange-l)}
 .mob-notes span{display:inline-block;font-size:11px;background:var(--white);border:1px solid var(--gray2);border-radius:var(--radius-xs);padding:1px 6px;margin:1px 0}
 .mob-ok{color:var(--green);font-weight:700}.mob-bad{color:var(--red);font-weight:700}
+.mob-eng{font-size:11px;color:var(--green);font-weight:700;margin-top:2px}
+.mm-map{height:420px;border:1px solid var(--gray2);border-radius:var(--radius-sm);overflow:hidden;background:var(--gray)}
+.mm-pin{font-size:30px;line-height:34px;text-align:center;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
+.mm-info{font-size:12.5px;margin-top:6px;color:var(--text);line-height:1.8}
+@media(max-width:700px){.mm-map{height:330px}}
 .mob-missing{margin-top:8px;font-size:12.5px;font-weight:700;color:var(--orange);background:var(--orange-l);border-radius:var(--radius-xs);padding:6px 10px}
 .cust-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
 .cust-card{border:1px solid var(--gray2);border-top:4px solid var(--orange);border-radius:var(--radius-sm);padding:12px;background:var(--white,#fff);box-shadow:0 1px 3px rgba(16,36,70,.06)}
@@ -713,7 +718,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 58</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 59</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -960,6 +965,24 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
 </div>
 
 <!-- Add Item Modal -->
+<div class="modal-overlay" id="modal-mob-map">
+  <div class="modal" style="max-width:820px">
+    <div class="modal-header"><h3>📍 موقع المشروع لحضور العمال</h3><button class="modal-close" onclick="closeModal('modal-mob-map')">✕</button></div>
+    <div id="mm-proj" style="margin-bottom:8px"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+      <input id="mm-link" style="flex:1;min-width:220px" placeholder="الصق رابط موقع (واتساب / قوقل / آبل) أو إحداثيات مثل 32.76210, 21.72585" onkeydown="if(event.key==='Enter')mobMapPaste()">
+      <button class="btn btn-sm btn-navy" onclick="mobMapPaste()">استخدم الرابط</button>
+      <button class="btn btn-sm" onclick="mobMapGps()" title="إن كنت الآن داخل الموقع">📍 موقعي الحالي</button>
+    </div>
+    <div id="mm-map" class="mm-map"></div>
+    <div id="mm-info" class="mm-info"></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between;margin-top:10px">
+      <label style="font-weight:700;font-size:13px">نصف القطر <input type="number" id="mm-radius" min="30" max="3000" step="10" value="200" style="width:90px" oninput="mobMapRadius(this.value)"> م</label>
+      <div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="closeModal('modal-mob-map')">إلغاء</button><button class="btn btn-green btn-sm" onclick="mobMapSave()">💾 حفظ الموقع</button></div>
+    </div>
+    <div class="mob-muted" style="text-align:start;margin-top:6px">اضغط على مكان المشروع في صورة القمر الصناعي، ويمكنك سحب الدبوس. الدائرة البرتقالية هي المنطقة التي يُقبل فيها تسجيل العمال.</div>
+  </div>
+</div>
 <div class="modal-overlay" id="modal-thu">
   <div class="modal" style="max-width:640px">
     <div class="modal-header"><h3><svg class="ic"><use href="#i-wallet"/></svg> كاش الخميس</h3><button class="modal-close" onclick="closeModal('modal-thu')">✕</button></div>
@@ -12423,7 +12446,7 @@ function renderProjectsList() {
           <option value="hide" ${p.stmtMaterials==='hide'?'selected':''}>المواد: مدمجة بسطر واحد</option>
         </select>
         ${p.kind==='مشاركة'?`<button class="btn btn-orange btn-sm" onclick="printExecutionCosts('${escJs(p.name)}',true)" title="${isCostPlus(p)?'كشف التكاليف + الهامش — يُرسل للشريك':'كشف مصروفاتنا — يُرسل للشركة الأم'}"><svg class="ic"><use href="#i-users"/></svg> ${isCostPlus(p)?'كشف التكاليف والهامش':'كشف مصروفات التنفيذ'}</button>`:''}
-        ${mobOn() ? `<button class="btn btn-sm" onclick="mobSaveSiteHere('${escJs(p.name)}')" title="احفظ موقع المشروع لحضور العمال بالموبايل — اضغطه وأنت داخل الموقع">📍 موقع الحضور</button>` : ''}
+        ${mobOn() ? `<button class="btn btn-sm" onclick="mobMapOpen('${escJs(p.name)}')" title="موقع المشروع لحضور العمال بالموبايل — من الخريطة أو من موقعك الحالي">📍 موقع الحضور</button>` : ''}
         <button class="btn btn-sm" onclick="openHandover(${p.id})" title="الأعمال المنجزة + اختبار الغمر + الضمان — يُسلَّم للعميل" style="background:#EEF6EE;color:#1B6B3A;border:1px solid #BFDFC6">🛡️ شهادة إنجاز وضمان${p.handover && p.handover.saved ? ' ✔' : ''}</button>
         <button class="btn btn-gold btn-sm" onclick="printProjectSummary('${escJs(p.name)}',true)" title="داخلي — يحتوي التكاليف والهوامش"><svg class="ic"><use href="#i-lock"/></svg> ملخص داخلي</button>
         <button class="btn btn-teal btn-sm" onclick="printClientStatement('${escJs(p.name)}',false)" title="مستخلص العميل على ورق رسمي"><svg class="ic"><use href="#i-file"/></svg> ورقة رسمية</button>
@@ -13843,7 +13866,9 @@ async function mobLoad(force) {
   if (MOB.loading) return; MOB.loading = true; MOB.err = '';
   try {
     if (!(await mobReady())) { MOB.err = 'يحتاج اتصالاً بالسحابة وتسجيل دخول.'; return; }
-    if (force || !MOB.sites) { const r = await sb.from('att_sites').select('*').order('project'); if (r.error) throw r.error; MOB.sites = r.data || []; }
+    if (force || !MOB.sites) { const r = await sb.from('att_sites').select('*').order('project'); if (r.error) throw r.error; MOB.sites = r.data || [];
+      const lg = await sb.from('att_site_log').select('project,source,by_name,at').order('at', { ascending: false }).limit(300); MOB.siteLog = lg.error ? [] : (lg.data || []); }
+    if (force || !MOB.engineers) { const r = await sb.from('att_engineers').select('id,name,device_id,active,created_at').order('name'); MOB.engineers = r.error ? [] : (r.data || []); }
     if (force || !MOB.workers) { const r = await sb.from('att_workers').select('id,name,device_id,active,created_at').order('name'); if (r.error) throw r.error; MOB.workers = r.data || []; }
     if (force || !MOB.checkins[attDate]) {
       const r = await sb.from('att_checkins').select('*').eq('day', attDate).order('client_at');
@@ -13856,6 +13881,8 @@ function mobSheetNames() {
   const set = new Set();
   const from = attShift(attDate, -28);
   db.weeks.filter(w => w.endDate && w.endDate >= from && w.startDate <= attShift(attDate, 7)).forEach(w => attRows(w).forEach(r => set.add(r.name)));
+  // العمال اليوميون النشطون في الموارد البشرية حتى لو لم يدخلوا أي كشف بعد
+  (db.employees || []).forEach(e => { const n = (e.name || '').trim(); if (n && e.type === 'يومي' && e.status !== 'غير نشط') set.add(n); });
   return [...set].sort((a, b) => a.localeCompare(b, 'ar'));
 }
 // One line per worker for the selected day: arrival, departure, decision and flags
@@ -13881,7 +13908,9 @@ function mobDayRows() {
     if (wk && row) { const st = attState(wk, row, dk); cur = st.blank ? '' : st.absent ? 'غياب' : st.parts.map(p => p.proj + (p.frac !== 1 ? ' (' + (p.frac === 0.5 ? 'نصف' : '×' + p.frac) + ')' : '')).join(' + '); }
     const same = !!(wk && row && frac != null && (() => { const st = attState(wk, row, dk); return st.parts.length === 1 && st.parts[0].proj === proj && st.parts[0].frac === frac; })());
     const ids = cs.map(c => c.id), done = cs.every(c => c.status !== 'new');
-    return { name, cs, inT: inR ? mobTime(inR.client_at) : '', outT, proj, frac, flags, wk, row, cur, same, ids, done };
+    const ec = cs.find(c => c.eng_decision != null), eng = ec ? { v: Number(ec.eng_decision), by: ec.eng_by || '' } : null;
+    const dec = eng ? (eng.v === 0 ? 'absent' : String(eng.v)) : (frac == null ? '' : String(frac));
+    return { name, cs, inT: inR ? mobTime(inR.client_at) : '', outT, proj, frac, flags, wk, row, cur, same, ids, done, eng, dec };
   }).sort((a, b) => (b.flags.length > 0) - (a.flags.length > 0) || a.name.localeCompare(b.name, 'ar'));
 }
 async function mobRender(force) {
@@ -13893,7 +13922,7 @@ async function mobRender(force) {
   const head = t => `<button class="btn btn-sm ${MOB.tab === t[0] ? 'btn-navy' : ''}" onclick="MOB.tab='${t[0]}';mobRender()">${t[1]}</button>`;
   const shell = inner => `<div class="card mob-card"><div class="ch" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
       <div class="ct">📱 حضور العمال من الموبايل</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">${[['today','اليوم'],['workers','روابط العمال'],['sites','مواقع المشاريع']].map(head).join('')}
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${[['today','اليوم'],['workers','روابط العمال'],['eng','المهندسون'],['sites','مواقع المشاريع']].map(head).join('')}
         <button class="btn btn-sm" onclick="mobRender(true)" title="تحديث">🔄</button>
         <button class="btn btn-sm" onclick="mobToggle(false)" title="إخفاء الميزة — لا يؤثر على كشوف الأجور">⏸</button></div></div>${inner}</div>`;
   if (force || !MOB.sites || !MOB.checkins[attDate]) { box.innerHTML = shell('<p class="mob-muted">جارٍ التحميل…</p>'); await mobLoad(force); }
@@ -13907,13 +13936,14 @@ async function mobRender(force) {
       + (rows.length ? `<div class="tw"><table class="mob-tbl"><thead><tr><th><input type="checkbox" onclick="document.querySelectorAll('.mob-sel:not(:disabled)').forEach(c=>c.checked=this.checked)"></th><th>العامل</th><th>الموقع</th><th>وصول</th><th>مغادرة</th><th>يُسجَّل كـ</th><th>في الكشف الآن</th><th>ملاحظات</th></tr></thead><tbody>
         ${rows.map((r, i) => { const lock = !r.wk || !r.row || r.wk.transferred || r.row.dup || !r.proj;
           return `<tr class="${r.flags.length ? 'mob-flag' : ''}">
-          <td><input type="checkbox" class="mob-sel" data-i="${i}" ${lock || r.done || r.same ? '' : (r.flags.length ? '' : 'checked')} ${lock ? 'disabled' : ''}></td>
+          <td><input type="checkbox" class="mob-sel" data-i="${i}" ${lock || r.done || r.same ? '' : (r.flags.length && !r.eng ? '' : 'checked')} ${lock ? 'disabled' : ''}></td>
           <td><b>${esc(r.name)}</b></td><td>${esc(r.proj || '—')}</td><td><bdi>${r.inT || '—'}</bdi></td><td><bdi>${r.outT || '—'}</bdi></td>
           <td><select class="mob-dec" data-i="${i}" ${lock ? 'disabled' : ''}>
-            <option value="1" ${r.frac === 1 ? 'selected' : ''}>يوم كامل</option><option value="0.5" ${r.frac === 0.5 ? 'selected' : ''}>نصف يوم</option>
-            <option value="" ${r.frac == null ? 'selected' : ''}>— قرّر —</option><option value="absent">غياب</option></select></td>
+            <option value="1" ${r.dec === '1' ? 'selected' : ''}>يوم كامل</option><option value="0.5" ${r.dec === '0.5' ? 'selected' : ''}>نصف يوم</option>
+            <option value="" ${r.dec === '' ? 'selected' : ''}>— قرّر —</option><option value="absent" ${r.dec === 'absent' ? 'selected' : ''}>غياب</option></select>
+            ${r.eng ? `<div class="mob-eng">👷 ${esc(r.eng.by ? 'م. ' + r.eng.by : 'المهندس')}: ${r.eng.v === 1 ? 'يوم كامل' : r.eng.v === 0.5 ? 'نصف يوم' : 'غياب'}</div>` : ''}</td>
           <td>${r.same ? '<span class="mob-ok">✔ مطابق</span>' : esc(r.cur || '—')}</td>
-          <td class="mob-notes">${r.done ? '<span class="mob-ok">معتمد</span> ' : ''}${!r.wk || !r.row ? '<span class="mob-bad">غير موجود في كشف الأجور لهذا اليوم</span> ' : ''}${r.wk && r.wk.transferred ? '<span class="mob-bad">الأسبوع منقول للمحاسبة</span> ' : ''}${r.flags.map(f => `<span>${esc(f)}</span>`).join(' ')}</td></tr>`; }).join('')}
+          <td class="mob-notes">${r.done ? '<span class="mob-ok">معتمد</span> ' : ''}${!r.wk || !r.row ? '<span class="mob-bad">غير موجود في كشف الأجور لهذا اليوم — أضفه للكشف من قائمة الحضور بالأسفل ثم اضغط 🔄</span> ' : ''}${r.wk && r.wk.transferred ? '<span class="mob-bad">الأسبوع منقول للمحاسبة</span> ' : ''}${r.flags.map(f => `<span>${esc(f)}</span>`).join(' ')}</td></tr>`; }).join('')}
         </tbody></table></div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap">
           <button class="btn btn-sm" onclick="mobApprove(false)">✖ رفض المحدد</button>
@@ -13932,20 +13962,159 @@ async function mobRender(force) {
           ${w && w.device_id ? `<button class="btn btn-sm" onclick="mobUnbind('${w.id}','${escJs(n)}')" title="إن غيّر العامل موبايله">📱 فك الربط</button>` : ''}
           ${w ? `<button class="btn btn-sm" onclick="mobActive('${w.id}',${!w.active})">${w.active ? '⏸ إيقاف' : '▶ تفعيل'}</button>` : ''}</div></td></tr>`; }).join('')}
       </tbody></table></div>`;
+  } else if (MOB.tab === 'eng') {
+    const E = MOB.engineers || [];
+    inner = `<div class="mob-muted" style="text-align:start;margin-bottom:6px">رابط خاص لكل مهندس مشرف، يفتحه من موبايله بلا دخول للمنظومة: يرى من سجّل في الموقع، ويقرر (يوم كامل / نصف / غياب)، ويحفظ مواقع المشاريع. قراره يظهر هنا محدداً، ويُكتب في الكشف عند «اعتماد المحدد».</div>
+      <div style="text-align:end;margin-bottom:8px"><button class="btn btn-gold btn-sm" onclick="mobEngIssue()">➕ مهندس جديد</button></div>
+      ${E.length ? `<div class="tw"><table class="mob-tbl"><thead><tr><th>المهندس</th><th>الحالة</th><th></th></tr></thead><tbody>
+      ${E.map(e => `<tr><td><b>م. ${esc(e.name)}</b></td><td>${!e.active ? '<span class="mob-bad">موقوف</span>' : e.device_id ? '<span class="mob-ok">✔ مربوط بموبايل</span>' : '<span style="color:var(--orange)">أُرسل الرابط — لم يُفتح بعد</span>'}</td>
+        <td><div style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn btn-sm btn-green" onclick="mobEngIssue('${e.id}')">🔁 رابط جديد</button>
+          ${e.device_id ? `<button class="btn btn-sm" onclick="mobEngSet('${e.id}',{device_id:null},'فك ربط موبايل م. ${escJs(e.name)}؟')">📱 فك الربط</button>` : ''}
+          <button class="btn btn-sm" onclick="mobEngSet('${e.id}',{active:${!e.active}})">${e.active ? '⏸ إيقاف' : '▶ تفعيل'}</button></div></td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="mob-muted">لا يوجد مهندسون بعد.</p>'}`;
   } else {
-    const S = MOB.sites || [];
-    inner = `<div class="mob-muted" style="text-align:start;margin-bottom:6px">احفظ موقع كل مشروع وأنت داخله (من زر «📍 موقع الحضور» في بطاقة المشروع أو من هنا). نصف القطر الافتراضي 200 متر.</div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><div id="mob-site-pick" style="flex:1;min-width:220px"></div><button class="btn btn-gold btn-sm" onclick="mobSaveSiteHere(window.__mobSiteProj||'')">📍 احفظ موقعي الحالي لهذا المشروع</button></div>
-      ${S.length ? `<div class="tw"><table class="mob-tbl"><thead><tr><th>المشروع</th><th>نصف القطر</th><th>الإحداثيات</th><th>آخر تحديث</th><th></th></tr></thead><tbody>
-      ${S.map(x => `<tr><td><b>${esc(x.project)}</b>${db.projects.some(p => p.name === x.project) ? '' : ' <span class="mob-bad">(لا يوجد مشروع بهذا الاسم)</span>'}</td>
+    const S = MOB.sites || [], L = MOB.siteLog || [];
+    const last = n => L.find(x => x.project === n);
+    const srcW = { 'eng-gps': 'من موقعه', 'office-gps': 'من موقعه', 'office-map': 'من الخريطة', 'office-link': 'من رابط', 'office-radius': 'نصف القطر', 'office-delete': 'حذف' };
+    const noSite = attProjectNames().filter(n => !S.some(x => x.project === n));
+    inner = `<div class="mob-muted" style="text-align:start;margin-bottom:6px">حدّد موقع كل مشروع من الخريطة (صورة القمر الصناعي) أو بلصق رابط موقع، أو احفظه من الموقع نفسه بالـ GPS. نصف القطر الافتراضي 200 متر. كل تغيير يُسجَّل باسم من قام به.</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><button class="btn btn-gold btn-sm" onclick="mobMapOpen('')">🗺️ تحديد موقع مشروع</button>
+        ${noSite.length ? `<span class="mob-muted" style="margin:0">⚠️ ${noSite.length} مشروع جارٍ بلا موقع: ${noSite.slice(0, 6).map(esc).join('، ')}${noSite.length > 6 ? '…' : ''}</span>` : ''}</div>
+      ${S.length ? `<div class="tw"><table class="mob-tbl"><thead><tr><th>المشروع</th><th>نصف القطر</th><th>الإحداثيات</th><th>آخر تعديل</th><th></th></tr></thead><tbody>
+      ${S.map(x => { const lg = last(x.project); return `<tr><td><b>${esc(x.project)}</b>${db.projects.some(p => p.name === x.project) ? '' : ' <span class="mob-bad">(لا يوجد مشروع بهذا الاسم)</span>'}</td>
         <td><bdi>${x.radius_m} م</bdi></td><td><a href="https://maps.google.com/?q=${x.lat},${x.lng}" target="_blank" rel="noopener"><bdi>${x.lat.toFixed(5)}, ${x.lng.toFixed(5)}</bdi></a></td>
-        <td>${esc(String(x.updated_at || '').slice(0, 10))}</td>
-        <td><div style="display:flex;gap:4px"><button class="btn btn-sm" onclick="mobRadius('${escJs(x.project)}',${x.radius_m})">↔ نصف القطر</button>
-          <button class="btn btn-sm" style="background:var(--red-l);color:var(--red)" onclick="mobDelSite('${escJs(x.project)}')">🗑</button></div></td></tr>`).join('')}
+        <td>${esc(String((lg && lg.at) || x.updated_at || '').slice(0, 10))}${lg ? `<div class="mob-muted" style="margin:0;text-align:start">${esc(lg.by_name || '')} — ${srcW[lg.source] || ''}</div>` : ''}</td>
+        <td><div style="display:flex;gap:4px"><button class="btn btn-sm" onclick="mobMapOpen('${escJs(x.project)}')">🗺️ تعديل</button><button class="btn btn-sm" onclick="mobRadius('${escJs(x.project)}',${x.radius_m})">↔ نصف القطر</button>
+          <button class="btn btn-sm" style="background:var(--red-l);color:var(--red)" onclick="mobDelSite('${escJs(x.project)}')">🗑</button></div></td></tr>`; }).join('')}
       </tbody></table></div>` : '<p class="mob-muted">لا توجد مواقع محفوظة بعد.</p>'}`;
   }
   box.innerHTML = shell(inner);
-  if (MOB.tab === 'sites') { const pb = document.getElementById('mob-site-pick'); if (pb) pb.innerHTML = ppHtml([['🔄 المشاريع الجارية', attProjectNames()]], '', [], v => { window.__mobSiteProj = v; const i = pb.querySelector('.pp-in'); if (i) { i.value = v; i.defaultValue = v; } }, { ph: '🔎 اختر المشروع' }); }
+}
+function mobWho() { return (typeof currentUser !== 'undefined' && currentUser && currentUser.name) || ''; }
+async function mobSiteLog(project, source, lat, lng, radius, acc, prev) {
+  try { await sb.from('att_site_log').insert({ project, source, lat, lng, radius_m: radius || null, accuracy_m: acc == null ? null : acc, by_name: mobWho(), prev_lat: prev ? prev.lat : null, prev_lng: prev ? prev.lng : null }); } catch (e) { console.warn('site log', e); }
+}
+async function mobEngIssue(id) {
+  const E = MOB.engineers || []; let e = id ? E.find(x => x.id === id) : null, name;
+  if (e) { if (!confirm(`إصدار رابط جديد لـ م. ${e.name}؟\nالرابط القديم يتوقف فوراً.`)) return; name = e.name; }
+  else { name = (prompt('اسم المهندس المشرف:') || '').trim().replace(/^م\.\s*/, ''); if (!name) return;
+    if (E.some(x => x.name === name)) { alert('يوجد مهندس بهذا الاسم. استعمل «رابط جديد» في صفّه.'); return; } }
+  const tok = mobToken(), h = await mobHash(tok);
+  const res = e ? await sb.from('att_engineers').update({ token_hash: h, device_id: null, active: true }).eq('id', e.id)
+                : await sb.from('att_engineers').insert({ name, token_hash: h });
+  if (res.error) { alert('تعذّر إصدار الرابط: ' + res.error.message); return; }
+  const link = new URL('eng/', location.href.split('#')[0].replace(/[^/]*$/, '')).href + '#e=' + tok;
+  logActivity('إصدار رابط مهندس مشرف', name);
+  const msg = `م. ${name}،\nهذا رابطك الخاص لمتابعة حضور العمال في بنترون الجبل الأخضر (لا ترسله لأحد):\n${link}\n\n• افتحه من موبايلك واسمح بالموقع، وأضفه للشاشة الرئيسية.\n• «📍 أنا في أي موقع؟» يختار المشروع الذي أنت فيه.\n• تشوف من سجّل وصوله ومغادرته، وتختار لكل عامل: يوم كامل / نصف يوم / غياب.\n• إن كان المشروع بلا موقع، احفظ موقعه وأنت داخله.`;
+  if (confirm(`✅ أُصدر رابط م. ${name}.\n\nموافق = فتح واتساب برسالة جاهزة\nإلغاء = نسخ الرابط فقط`)) window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+  else { try { await navigator.clipboard.writeText(link); alert('نُسخ الرابط'); } catch (x) { prompt('انسخ الرابط:', link); } }
+  await mobRender(true);
+}
+async function mobEngSet(id, patch, ask) {
+  if (ask && !confirm(ask)) return;
+  const r = await sb.from('att_engineers').update(patch).eq('id', id); if (r.error) { alert(r.error.message); return; }
+  await mobRender(true);
+}
+
+// ── تحديد موقع المشروع من الخريطة / رابط / GPS ──
+const MM = { project: '', lat: null, lng: null, radius: 200, src: '', acc: null, map: null, marker: null, circle: null };
+function mobLeaflet() {
+  if (window.L && window.L.map) return Promise.resolve();
+  if (MM.loading) return MM.loading;
+  MM.loading = new Promise((ok, fail) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(css);
+    const js = document.createElement('script'); js.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+    js.onload = ok; js.onerror = () => { MM.loading = null; fail(new Error('تعذّر تحميل الخريطة — تأكد من النت')); }; document.head.appendChild(js);
+  });
+  return MM.loading;
+}
+async function mobMapOpen(project) {
+  if (!(await mobReady())) { alert('يحتاج اتصالاً بالسحابة وتسجيل دخول'); return; }
+  if (!MOB.sites) await mobLoad();
+  openModal('modal-mob-map');
+  const pb = document.getElementById('mm-proj');
+  pb.innerHTML = ppHtml([['🔄 المشاريع الجارية', attProjectNames()]], project || '', [], v => { const i = pb.querySelector('.pp-in'); if (i) { i.value = v; i.defaultValue = v; } mobMapSetProject(v); }, { ph: '🔎 اختر المشروع' });
+  document.getElementById('mm-link').value = '';
+  try { await mobLeaflet(); } catch (e) { document.getElementById('mm-map').innerHTML = `<p class="mob-muted" style="padding:30px">⚠️ ${esc(e.message)}. يمكنك لصق رابط الموقع أو استعمال موقعك الحالي.</p>`; }
+  if (window.L && !MM.map) {
+    const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri' });
+    const lbl = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 });
+    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+    MM.map = L.map('mm-map', { layers: [sat, lbl] }).setView([32.7627, 21.7551], 12);
+    L.control.layers({ 'قمر صناعي': L.layerGroup([sat, lbl]), 'شوارع': osm }).addTo(MM.map);
+    MM.map.on('click', ev => mobMapPoint(ev.latlng.lat, ev.latlng.lng, 'office-map', null));
+  }
+  if (MM.map) setTimeout(() => MM.map.invalidateSize(), 150);
+  mobMapSetProject(project || '');
+}
+function mobMapSetProject(name) {
+  MM.project = name; MM.src = ''; MM.acc = null;
+  const s = (MOB.sites || []).find(x => x.project === name);
+  MM.radius = s ? s.radius_m : 200; document.getElementById('mm-radius').value = MM.radius;
+  MM.old = s ? { lat: s.lat, lng: s.lng } : null;
+  if (s) { mobMapPoint(s.lat, s.lng, '', null); if (MM.map) MM.map.setView([s.lat, s.lng], 17); }
+  else { MM.lat = MM.lng = null; if (MM.marker) { MM.map.removeLayer(MM.marker); MM.map.removeLayer(MM.circle); MM.marker = MM.circle = null; } }
+  mobMapInfo();
+}
+function mobMapPoint(lat, lng, src, acc) {
+  MM.lat = lat; MM.lng = lng; if (src) { MM.src = src; MM.acc = acc; }
+  if (MM.map) {
+    if (!MM.marker) {
+      MM.marker = L.marker([lat, lng], { draggable: true, icon: L.divIcon({ className: 'mm-pin', html: '📍', iconSize: [34, 34], iconAnchor: [17, 32] }) }).addTo(MM.map);
+      MM.marker.on('dragend', ev => { const p = ev.target.getLatLng(); mobMapPoint(p.lat, p.lng, 'office-map', null); });
+      MM.circle = L.circle([lat, lng], { radius: MM.radius, color: getComputedStyle(document.documentElement).getPropertyValue('--gold').trim(), weight: 2, fillOpacity: .12 }).addTo(MM.map);
+    } else { MM.marker.setLatLng([lat, lng]); MM.circle.setLatLng([lat, lng]); }
+    MM.circle.setRadius(MM.radius);
+  }
+  mobMapInfo();
+}
+function mobMapRadius(v) { const n = parseInt(v); if (n >= 30 && n <= 3000) { MM.radius = n; if (MM.circle) MM.circle.setRadius(n); mobMapInfo(); } }
+function mobMapInfo() {
+  const el = document.getElementById('mm-info'); if (!el) return;
+  if (!MM.project) { el.innerHTML = 'اختر المشروع أولاً.'; return; }
+  if (MM.lat == null) { el.innerHTML = 'لا يوجد موقع لهذا المشروع بعد — اضغط على مكانه في الخريطة، أو الصق رابطاً، أو استعمل موقعك الحالي.'; return; }
+  const moved = MM.old && MM.src ? Math.round(mobDist(MM.old.lat, MM.old.lng, MM.lat, MM.lng)) : null;
+  const libya = MM.lat > 19 && MM.lat < 34 && MM.lng > 9 && MM.lng < 26;
+  el.innerHTML = `📍 <bdi>${MM.lat.toFixed(6)}, ${MM.lng.toFixed(6)}</bdi> — نصف القطر <bdi>${MM.radius} م</bdi>`
+    + (MM.acc != null ? ` — دقة الـ GPS ±<bdi>${Math.round(MM.acc)}</bdi> م` : '')
+    + (moved != null ? ` — <b style="color:var(--orange)">يتحرك ${moved} م عن الموقع المحفوظ</b>` : '')
+    + (!libya ? ' — <b style="color:var(--red)">⚠️ النقطة خارج ليبيا!</b>' : '')
+    + (MM.src ? '' : ' <span class="mob-muted">(الموقع المحفوظ حالياً)</span>');
+}
+function mobDist(a, b, c, d) { const R = 6371000, r = x => x * Math.PI / 180; return 2 * R * Math.asin(Math.sqrt(Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2)); }
+// يقبل: 32.7621, 21.7258 — روابط قوقل (?q= / @lat,lng / !3d!4d) — آبل (?ll= / ?q=) — رابط الموقع في المنظومة
+function mobParseLoc(t) {
+  t = decodeURIComponent(String(t || '').trim()).replace(/،/g, ',');
+  const pats = [/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/, /@(-?\d+\.\d+),\s*(-?\d+\.\d+)/,
+    /[?&](?:q|ll|query|destination|daddr|center|sll)=(?:loc:)?(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/, /(-?\d{1,2}\.\d{3,})\s*[, ]\s*(-?\d{1,3}\.\d{3,})/];
+  for (const re of pats) { const m = t.match(re); if (m) { const la = parseFloat(m[1]), lo = parseFloat(m[2]); if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) return { lat: la, lng: lo }; } }
+  return null;
+}
+function mobMapPaste() {
+  const t = document.getElementById('mm-link').value; if (!t.trim()) return;
+  const p = mobParseLoc(t);
+  if (!p) { alert(/goo\.gl|maps\.app|g\.co\//.test(t) ? 'هذا رابط مختصر لا يحتوي الإحداثيات.\nافتحه في المتصفح، ثم انسخ الرابط الطويل من شريط العنوان والصقه هنا — أو انسخ الإحداثيات (مثل 32.76210, 21.72585).' : 'لم أجد إحداثيات في هذا النص. الصق رابط موقع أو إحداثيات مثل 32.76210, 21.72585'); return; }
+  mobMapPoint(p.lat, p.lng, 'office-link', null); if (MM.map) MM.map.setView([p.lat, p.lng], 17);
+}
+async function mobMapGps() {
+  const el = document.getElementById('mm-info'); el.innerHTML = '📍 جارٍ تحديد موقعك…';
+  let pos; try { pos = await mobGeo(); } catch (e) { mobMapInfo(); alert('⚠️ تعذّر تحديد موقعك: ' + (e.code === 1 ? 'لم تسمح بالموقع لهذه الصفحة' : 'شغّل الـ GPS وحاول مجدداً')); return; }
+  const acc = Math.round(pos.coords.accuracy || 0);
+  if (acc > 100) alert(`⚠️ دقة موقعك الآن ضعيفة (±${acc} م). إن كنت في المكتب فهذا ليس موقع المشروع — استعمل الخريطة.`);
+  mobMapPoint(pos.coords.latitude, pos.coords.longitude, 'office-gps', acc); if (MM.map) MM.map.setView([MM.lat, MM.lng], 17);
+}
+async function mobMapSave() {
+  if (!MM.project) { alert('اختر المشروع أولاً'); return; }
+  if (MM.lat == null) { alert('حدّد النقطة على الخريطة أولاً'); return; }
+  const s = (MOB.sites || []).find(x => x.project === MM.project);
+  if (!MM.src && s && s.radius_m === MM.radius) { closeModal('modal-mob-map'); return; }
+  const moved = s ? Math.round(mobDist(s.lat, s.lng, MM.lat, MM.lng)) : 0;
+  if (s && moved > 50 && !confirm(`سيُنقل موقع «${MM.project}» مسافة ${moved} م.\nالعمال المسجَّلون سابقاً لا يتأثرون، والتسجيلات القادمة تُقاس من النقطة الجديدة. متابعة؟`)) return;
+  const r = await sb.from('att_sites').upsert({ project: MM.project, lat: MM.lat, lng: MM.lng, radius_m: MM.radius, active: true, updated_at: new Date().toISOString() });
+  if (r.error) { alert('تعذّر الحفظ: ' + r.error.message); return; }
+  await mobSiteLog(MM.project, MM.src || 'office-radius', MM.lat, MM.lng, MM.radius, MM.acc, s ? { lat: s.lat, lng: s.lng } : null);
+  logActivity('حفظ موقع مشروع للحضور', `${MM.project} (${MM.src === 'office-link' ? 'من رابط' : MM.src === 'office-gps' ? 'GPS' : 'من الخريطة'}، نصف القطر ${MM.radius} م)`);
+  closeModal('modal-mob-map'); MOB.sites = null; MOB.tab = MOB.tab || 'sites'; await mobRender(true);
 }
 function mobToggle(on) {
   if (!on && !confirm('إخفاء حضور الموبايل من المنظومة؟\nكشوف الأجور والحضور اليدوي لا تتأثر، والعمال لن تصل تسجيلاتهم لأحد حتى تعيد تشغيله.')) return;
@@ -14007,6 +14176,7 @@ async function mobSaveSiteHere(project) {
   const old = (MOB.sites || []).find(x => x.project === project);
   const r = await sb.from('att_sites').upsert({ project, lat: pos.coords.latitude, lng: pos.coords.longitude, radius_m: old ? old.radius_m : 200, active: true, updated_at: new Date().toISOString() });
   if (r.error) { alert('تعذّر الحفظ: ' + r.error.message); return; }
+  await mobSiteLog(project, 'office-gps', pos.coords.latitude, pos.coords.longitude, old ? old.radius_m : 200, acc, old);
   logActivity('حفظ موقع مشروع للحضور', `${project} (دقة ±${acc} م)`);
   alert(`✅ حُفظ موقع «${project}» (دقة ±${acc} م، نصف قطر ${old ? old.radius_m : 200} م)`);
   MOB.sites = null; await mobRender(true);
@@ -14015,11 +14185,15 @@ async function mobRadius(project, cur) {
   const v = prompt(`نصف قطر موقع «${project}» بالمتر (30 – 3000):`, String(cur)); if (v === null) return;
   const n = parseInt(v); if (!(n >= 30 && n <= 3000)) { alert('أدخل رقماً بين 30 و 3000'); return; }
   const r = await sb.from('att_sites').update({ radius_m: n, updated_at: new Date().toISOString() }).eq('project', project);
-  if (r.error) { alert(r.error.message); return; } await mobRender(true);
+  if (r.error) { alert(r.error.message); return; }
+  const s = (MOB.sites || []).find(x => x.project === project); if (s) await mobSiteLog(project, 'office-radius', s.lat, s.lng, n, null, null);
+  await mobRender(true);
 }
 async function mobDelSite(project) {
   if (!confirm(`حذف موقع «${project}» من الحضور؟ (التسجيلات القديمة لا تُحذف)`)) return;
+  const s = (MOB.sites || []).find(x => x.project === project);
   const r = await sb.from('att_sites').delete().eq('project', project); if (r.error) { alert(r.error.message); return; }
+  if (s) await mobSiteLog(project, 'office-delete', s.lat, s.lng, s.radius_m, null, null);
   await mobRender(true);
 }
 
