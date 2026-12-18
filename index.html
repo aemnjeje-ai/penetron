@@ -288,6 +288,7 @@ tbody td{padding:10px 12px;vertical-align:middle}
 .mob-muted{color:var(--text2);font-size:12.5px;text-align:center;margin:6px 0}
 .mob-tbl td,.mob-tbl th{font-size:12.5px;vertical-align:middle}
 .mob-tbl select{width:auto;padding:4px 6px;font-size:12px}
+.mob-tbl select.mob-proj{max-width:190px}
 .mob-flag td{background:var(--orange-l)}
 .mob-notes span{display:inline-block;font-size:11px;background:var(--white);border:1px solid var(--gray2);border-radius:var(--radius-xs);padding:1px 6px;margin:1px 0}
 .mob-ok{color:var(--green);font-weight:700}.mob-bad{color:var(--red);font-weight:700}
@@ -719,7 +720,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 59-ج</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 60</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -981,7 +982,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
       <label style="font-weight:700;font-size:13px">نصف القطر <input type="number" id="mm-radius" min="30" max="3000" step="10" value="200" style="width:90px" oninput="mobMapRadius(this.value)"> م</label>
       <div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="closeModal('modal-mob-map')">إلغاء</button><button class="btn btn-green btn-sm" onclick="mobMapSave()">💾 حفظ الموقع</button></div>
     </div>
-    <div class="mob-muted" style="text-align:start;margin-top:6px">اضغط على مكان المشروع في صورة القمر الصناعي، ويمكنك سحب الدبوس. الدائرة البرتقالية هي المنطقة التي يُقبل فيها تسجيل العمال.</div>
+    <div class="mob-muted" style="text-align:start;margin-top:6px">اضغط على مكان المشروع في صورة القمر الصناعي، ويمكنك سحب الدبوس. الدائرة البرتقالية هي المنطقة التي يُقبل فيها تسجيل العمال، والدوائر الرمادية مواقع المشاريع الأخرى. يجوز أن تتداخل دائرتان (مثل هنقرين متجاورين): العامل في المنطقة المشتركة يُقترح على مشروعه المعتاد، والمهندس يؤكد.</div>
   </div>
 </div>
 <div class="modal-overlay" id="modal-thu">
@@ -13915,7 +13916,11 @@ function mobDayRows() {
   return Object.entries(by).map(([name, cs]) => {
     const ins = cs.filter(c => c.kind === 'in'), outs = cs.filter(c => c.kind === 'out');
     const inR = ins[0], outR = outs[outs.length - 1];
-    const proj = (inR || outR).project || '';
+    // موقع مشترك (مثل هنقر 1 وهنقر 2): تغيير المهندس ← مشروع العامل في الكشف آخر يوم ← مقترح النظام
+    const cands = [...new Set(cs.flatMap(c => c.candidates || []))];
+    const engP = (cs.find(c => c.eng_project) || {}).eng_project;
+    let proj = engP || (inR || outR).project || '';
+    if (!engP && cands.length > 1) { const pv = attPrevParts(name, attDate); const pp = pv && pv.parts[0] && pv.parts[0].proj; if (pp && cands.includes(pp)) proj = pp; }
     const outT = outR ? mobTime(outR.client_at) : '';
     const frac = outR ? (outT < '13:00' ? 0.5 : 1) : null;
     const flags = [];
@@ -13923,6 +13928,7 @@ function mobDayRows() {
     if (!outR) flags.push('لم يسجّل مغادرة');
     cs.filter(c => !c.inside).forEach(c => flags.push(`${c.kind === 'in' ? 'الوصول' : 'المغادرة'} خارج الدائرة (${c.distance_m != null ? c.distance_m + ' م' : 'لا يوجد موقع مسجّل'})`));
     if (cs.some(c => c.offline)) flags.push('أُرسل بعد انقطاع النت');
+    if (cands.length > 1 && !engP) flags.push('موقع مشترك — تأكد من المشروع');
     cs.filter(c => (c.accuracy_m || 0) > 100).slice(0, 1).forEach(c => flags.push(`دقة GPS ضعيفة ±${Math.round(c.accuracy_m)} م`));
     let wk = null, row = null;
     for (const w of weeks) { const r = attRows(w).find(x => x.name === name); if (r) { wk = w; row = r; break; } }
@@ -13932,7 +13938,7 @@ function mobDayRows() {
     const ids = cs.map(c => c.id), done = cs.every(c => c.status !== 'new');
     const ec = cs.find(c => c.eng_decision != null), eng = ec ? { v: Number(ec.eng_decision), by: ec.eng_by || '' } : null;
     const dec = eng ? (eng.v === 0 ? 'absent' : String(eng.v)) : (frac == null ? '' : String(frac));
-    return { name, cs, inT: inR ? mobTime(inR.client_at) : '', outT, proj, frac, flags, wk, row, cur, same, ids, done, eng, dec };
+    return { name, cs, inT: inR ? mobTime(inR.client_at) : '', outT, proj, frac, flags, wk, row, cur, same, ids, done, eng, dec, cands, engP };
   }).sort((a, b) => (b.flags.length > 0) - (a.flags.length > 0) || a.name.localeCompare(b.name, 'ar'));
 }
 async function mobRender(force) {
@@ -13959,7 +13965,10 @@ async function mobRender(force) {
         ${rows.map((r, i) => { const lock = !r.wk || !r.row || r.wk.transferred || r.row.dup || !r.proj;
           return `<tr class="${r.flags.length ? 'mob-flag' : ''}">
           <td><input type="checkbox" class="mob-sel" data-i="${i}" ${lock || r.done || r.same ? '' : (r.flags.length && !r.eng ? '' : 'checked')} ${lock ? 'disabled' : ''}></td>
-          <td><b>${esc(r.name)}</b></td><td>${esc(r.proj || '—')}</td><td><bdi>${r.inT || '—'}</bdi></td><td><bdi>${r.outT || '—'}</bdi></td>
+          <td><b>${esc(r.name)}</b></td><td>${lock && !r.proj ? '—' : `<select class="mob-proj" data-i="${i}" ${r.done || (r.wk && r.wk.transferred) ? 'disabled' : ''}>
+            ${r.cands.length > 1 ? `<optgroup label="📍 في نفس الموقع">${r.cands.map(c => `<option ${c === r.proj ? 'selected' : ''}>${esc(c)}</option>`).join('')}</optgroup>` : ''}
+            <optgroup label="${r.cands.length > 1 ? 'مشروع آخر' : 'المشاريع'}">${[...new Set([r.proj, ...attProjectNames()])].filter(n => n && !(r.cands.length > 1 && r.cands.includes(n))).map(n => `<option ${n === r.proj ? 'selected' : ''}>${esc(n)}</option>`).join('')}</optgroup></select>`}
+            ${r.engP ? `<div class="mob-eng">👷 غيّره ${esc(r.eng && r.eng.by ? 'م. ' + r.eng.by : 'المهندس')}</div>` : ''}</td><td><bdi>${r.inT || '—'}</bdi></td><td><bdi>${r.outT || '—'}</bdi></td>
           <td><select class="mob-dec" data-i="${i}" ${lock ? 'disabled' : ''}>
             <option value="1" ${r.dec === '1' ? 'selected' : ''}>يوم كامل</option><option value="0.5" ${r.dec === '0.5' ? 'selected' : ''}>نصف يوم</option>
             <option value="" ${r.dec === '' ? 'selected' : ''}>— قرّر —</option><option value="absent" ${r.dec === 'absent' ? 'selected' : ''}>غياب</option></select>
@@ -14071,6 +14080,9 @@ async function mobMapOpen(project) {
 }
 function mobMapSetProject(name) {
   MM.project = name; MM.src = ''; MM.acc = null;
+  // مواقع المشاريع الأخرى بالرمادي حتى يظهر التداخل (مثل هنقر 1 وهنقر 2)
+  if (MM.map) { if (MM.others) MM.map.removeLayer(MM.others); const g = getComputedStyle(document.documentElement).getPropertyValue('--gray3').trim();
+    MM.others = L.layerGroup((MOB.sites || []).filter(x => x.project !== name).map(x => L.circle([x.lat, x.lng], { radius: x.radius_m, color: g, weight: 1, fillOpacity: .08, interactive: false }).bindTooltip(x.project, { permanent: false }))).addTo(MM.map); }
   const s = (MOB.sites || []).find(x => x.project === name);
   MM.radius = s ? s.radius_m : 200; document.getElementById('mm-radius').value = MM.radius;
   MM.old = s ? { lat: s.lat, lng: s.lng } : null;
@@ -14146,6 +14158,7 @@ async function mobApprove(ok) {
   const rows = MOB.rows || [], dk = attDayKey(attDate), sel = [...document.querySelectorAll('.mob-sel:checked')].map(c => rows[+c.dataset.i]).filter(Boolean);
   if (!sel.length) { alert('حدّد عاملاً واحداً على الأقل'); return; }
   const dec = i => (document.querySelector(`.mob-dec[data-i="${rows.indexOf(i)}"]`) || {}).value;
+  sel.forEach(r => { const ps = document.querySelector(`.mob-proj[data-i="${rows.indexOf(r)}"]`); if (ps && ps.value && ps.value !== r.proj) { r.proj = ps.value; r.same = false; } });
   if (ok) {
     const undecided = sel.filter(r => !dec(r)); if (undecided.length) { alert('حدّد «يوم كامل / نصف يوم / غياب» لـ: ' + undecided.map(r => r.name).join('، ')); return; }
     const changes = sel.filter(r => !r.same && r.cur);
@@ -14153,8 +14166,13 @@ async function mobApprove(ok) {
     sel.forEach(r => { const d = dec(r); if (d === 'absent') attWrite(r.wk, r.row, dk, 'absent'); else attWrite(r.wk, r.row, dk, 'work', [{ proj: r.proj, frac: parseFloat(d) }]); });
     attAfter();
   }
-  const ids = sel.flatMap(r => r.ids);
-  const res = await sb.from('att_checkins').update({ status: ok ? 'approved' : 'rejected', reviewed_at: new Date().toISOString() }).in('id', ids);
+  // نحفظ المشروع المعتمد حتى يتعلّم النظام منه في المواقع المشتركة
+  let res = { error: null };
+  for (const r of sel) {
+    const pt = { status: ok ? 'approved' : 'rejected', reviewed_at: new Date().toISOString() };
+    if (ok && r.proj && (r.cands.length > 1 || r.proj !== (r.cs[0] || {}).project)) pt.eng_project = r.proj;
+    const x = await sb.from('att_checkins').update(pt).in('id', r.ids); if (x.error) res = x;
+  }
   if (res.error) alert('⚠️ حُدّث الكشف، لكن تعذّر تعليم التسجيلات كمعتمدة: ' + res.error.message);
   logActivity(ok ? 'اعتماد حضور الموبايل' : 'رفض حضور الموبايل', `${attDate}: ${sel.map(r => r.name).join('، ')}`);
   await mobRender(true);

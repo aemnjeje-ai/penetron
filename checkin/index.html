@@ -157,7 +157,7 @@ async function checkin(kind) {
     else if (res.dup) { show('ok', '✔ ' + res.msg); }
     else {
       const what = kind === 'in' ? 'وصولك' : 'مغادرتك';
-      const where = res.project ? ` — ${res.project}` : '';
+      const where = res.project ? ` — ${res.project}${res.shared ? ' (موقع مشترك مع مشروع آخر، المهندس يؤكد المشروع)' : ''}` : '';
       if (res.inside) show('ok', `✅ تم تسجيل ${what} الساعة ${res.time}${where}`);
       else show('warn', `⚠️ سُجّل ${what} الساعة ${res.time}، لكنك ${res.project ? 'تبعد ' + res.distance + ' متر عن ' + res.project : 'لست قرب أي موقع مسجّل'}. سيراجعه المهندس.`);
       loadWeek();
