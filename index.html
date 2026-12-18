@@ -718,7 +718,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 59</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 59-ب</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -13820,8 +13820,29 @@ function attCreateWeek() {
   if (!src.length) { db.weeks.push({ id: Date.now(), label: `أسبوع ${db.weeks.length + 1}`, location: '', startDate: start, endDate: end, transferred: false, workers: [] }); }
   else src.forEach((w, i) => db.weeks.push({
     id: Date.now() + i, label: `أسبوع ${db.weeks.length + 1}`, location: w.location || '', startDate: start, endDate: end, transferred: false,
-    workers: w.workers.filter(x => !x.split && (x.name || '').trim()).map(x => ({ name: x.name, dailyRate: x.dailyRate, days: { fri:'', sat:'', sun:'', mon:'', tue:'', wed:'', thu:'' } }))
+    workers: w.workers.filter(x => !x.split && (x.name || '').trim() && !attInactiveSet().has((x.name || '').trim())).map(x => ({ name: x.name, dailyRate: x.dailyRate, days: { fri:'', sat:'', sun:'', mon:'', tue:'', wed:'', thu:'' } }))
   }));
+  attAfter();
+}
+// أسماء موقوفة في الموارد البشرية (ولا يوجد موظف نشط بنفس الاسم)
+function attInactiveSet() {
+  const act = new Set(), off = new Set();
+  (db.employees || []).forEach(e => { const n = (e.name || '').trim(); if (n) (e.status === 'غير نشط' ? off : act).add(n); });
+  return new Set([...off].filter(n => !act.has(n)));
+}
+// عمال موقوفون موجودون في الكشف بلا أي يوم مسجّل فيه — يمكن إزالتهم بأمان
+function attIdleInactive(week) {
+  const off = attInactiveSet();
+  return [...new Set(week.workers.map(w => (w.name || '').trim()).filter(n => n && off.has(n)))]
+    .filter(n => week.workers.filter(w => (w.name || '').trim() === n).every(w => !Object.values(w.days || {}).some(v => String(v || '').trim())));
+}
+function attDropInactive(weekId) {
+  const week = db.weeks.find(w => w.id === weekId); if (!week || week.transferred) return;
+  const idle = attIdleInactive(week); if (!idle.length) return;
+  if (!confirm(`إزالة ${idle.join('، ')} من «${week.label || ''}»؟
+هم «غير نشط» في الموارد البشرية ولا يوجد لهم أي يوم في هذا الكشف، فلا يتغيّر أي أجر.`)) return;
+  week.workers = week.workers.filter(w => !idle.includes((w.name || '').trim()));
+  logActivity('إزالة عمال غير نشطين من كشف', `${week.label || ''}: ${idle.join('، ')}`);
   attAfter();
 }
 function attSummaryText() {
@@ -14282,6 +14303,7 @@ function renderAttendance() {
     return `<div class="att-card">
         <div class="att-card-h"><span>${esc(week.label || '')}${loc ? ' — ' + esc(loc) : ''}</span>
           <span style="font-size:11px;font-weight:600">${locked ? '🔒 منقول للمحاسبة — للقراءة فقط' : (blank ? `⚠️ ${blank} بلا تحديد` : '✅ مكتمل') + ` • ${md} يوم عمل`}</span></div>
+        ${(() => { if (locked) return ''; const idle = attIdleInactive(week); return idle.length ? `<div class="att-banner" style="margin:0;border-radius:0">⚠️ <b>${idle.map(esc).join('، ')}</b> «غير نشط» في الموارد البشرية ولا يوجد ${idle.length > 1 ? 'لهم' : 'له'} أي يوم في هذا الكشف. <button class="btn btn-sm" onclick="attDropInactive(${week.id})">إزالة من الكشف</button></div>` : ''; })()}
         ${locked ? '' : `<div class="att-bulk">
           ${blank ? `<span>تعيين الـ ${blank} غير المحدَّدين على:</span>
           ${attRows(week).some(row => attState(week, row, dk).blank && attPrevParts(row.name, attDate)) ? `<button class="btn btn-gold btn-sm" onclick="attBulkPrev(${week.id})">↺ نفس مواقع اليوم السابق للجميع</button><span style="color:var(--text2)">أو</span>` : ''}
