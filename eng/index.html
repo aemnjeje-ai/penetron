@@ -56,6 +56,8 @@ select{width:100%;padding:10px 12px;border:1px solid var(--gray2);border-radius:
 .dec button.sug{border-color:var(--gold);border-width:2px}
 .projsel{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:13px;font-weight:700}
 .projsel select{flex:1;padding:7px 8px;font-size:13.5px}
+.projsel.orphan{flex-wrap:wrap;color:var(--orange)}
+.projsel.orphan button{flex:1;min-width:160px;padding:9px 10px;border-radius:var(--radius-sm);border:2px solid var(--gold);background:var(--white);color:var(--navy);font:inherit;font-weight:700;cursor:pointer}
 .w.other{background:var(--gray);border-style:dashed}
 .miss{font-size:13px;color:var(--text2);line-height:1.9}
 .muted{color:var(--text2);font-size:12.5px;text-align:center;padding:6px}
@@ -191,16 +193,21 @@ function renderDay(missing) {
     const flags = [];
     if (!r.in) flags.push('لم يسجّل وصول');
     if (!r.out) flags.push('لم يسجّل مغادرة');
-    if (r.outside) flags.push(`خارج الدائرة${r.dist != null ? ' (' + r.dist + ' م)' : ''}`);
+    const km = d => d >= 1000 ? (d / 1000).toFixed(1) + ' كم' : d + ' م';
+    if (r.nowhere && !r.eng_project) flags.push(`سجّل بعيداً عن كل المواقع${r.dist != null ? ' (' + km(r.dist) + ')' : ''}`);
+    else if (r.outside) flags.push(`خارج الدائرة${r.dist != null ? ' (' + km(r.dist) + ')' : ''}`);
     if (r.offline) flags.push('أُرسل بعد انقطاع النت');
     if ((r.acc || 0) > 100) flags.push(`دقة ضعيفة ±${Math.round(r.acc)} م`);
     const cands = r.candidates || [], here = r.project === DAY.project, shared = cands.length > 1;
     if (shared && !r.eng_project) flags.push('موقع مشترك — تأكد من المشروع');
     const sug = suggest(r), cur = r.eng;
     const b = (v, t) => `<button class="${cur === v ? 'on' + (v === 0 ? ' abs' : '') : ''} ${cur == null && sug === v ? 'sug' : ''}" ${r.final ? 'disabled' : ''} onclick="decide(${i},${v})">${t}</button>`;
+    const orphan = r.nowhere && !r.eng_project && !r.final;   // لا موقع يثبت مكانه: المهندس يحدد مشروعه
     const projOpts = [...new Set([...cands, DAY.project, r.project].filter(Boolean))];
     const others = (HOME.projects || []).map(p => p.name).filter(n => !projOpts.includes(n));
-    const projSel = (shared || !here) ? `<div class="projsel">${here ? '📍 يُحسب على:' : '↪️ محسوب على مشروع آخر:'}
+    const projSel = orphan ? `<div class="projsel orphan"><span>⚠️ لم يُعرف مشروعه من الموقع. إن عمل هنا:</span>
+        <button ${r.final ? 'disabled' : ''} onclick="setProject(${i}, DAY.project)">احسبه على «${esc(DAY.project)}»</button></div>`
+      : (shared || !here) ? `<div class="projsel">${here ? '📍 يُحسب على:' : '↪️ محسوب على مشروع آخر:'}
         <select ${r.final ? 'disabled' : ''} onchange="setProject(${i}, this.value)">${projOpts.map(n => `<option ${n === r.project ? 'selected' : ''}>${esc(n)}</option>`).join('')}
         ${others.length ? `<optgroup label="مشروع آخر">${others.map(n => `<option>${esc(n)}</option>`).join('')}</optgroup>` : ''}</select></div>` : '';
     return `<div class="w ${flags.length ? 'flag' : ''} ${r.final ? 'done' : ''} ${here ? '' : 'other'}">

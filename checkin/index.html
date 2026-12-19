@@ -111,19 +111,26 @@ function renderQueue() {
   el.style.display = q.length ? 'block' : 'none';
   el.textContent = q.length ? `⏳ ${q.length} تسجيل محفوظ في الموبايل — سيُرسل تلقائياً عند توفر النت` : '';
 }
+let flushing = false;   // رجوع النت وفتح الصفحة والمؤقت قد تنطلق معاً: إرسال واحد فقط في كل مرة
 async function flushQueue() {
+  if (flushing) return;
   const q = queueGet(); if (!q.length || !navigator.onLine) return;
+  flushing = true;
+  try {
   const left = [], sent = [];
   for (const it of q) {
     try { const res = await rpc('att_checkin', it); if (res && res.ok !== false) sent.push(it); /* الرفض النهائي لا يُعاد */ }
     catch (e) { left.push(it); }
   }
-  queueSet(left);
+  // نحذف ما وصل فقط، ولا نمسح تسجيلاً جديداً أُضيف للطابور أثناء الإرسال
+  const key = it => it.p_kind + '|' + it.p_client_at, done = new Set(q.filter(it => !left.includes(it)).map(key));
+  queueSet(queueGet().filter(it => !done.has(key(it))));
   if (sent.length) {
     const t = sent.map(it => new Date(it.p_client_at).toLocaleTimeString('ar-LY', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Tripoli' })).join('، ');
     show('ok', `✔ رجع النت ووصل تسجيلك المحفوظ (الساعة ${t}) إلى المنظومة.`);
   }
-  if (!left.length) loadWeek();
+  if (!queueGet().length) loadWeek();
+  } finally { flushing = false; }
 }
 window.addEventListener('online', flushQueue);
 // بعض الموبايلات (iPhone خاصة) لا تُبلغ برجوع النت: نحاول عند فتح الصفحة وكل 30 ثانية
