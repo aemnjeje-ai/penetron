@@ -326,6 +326,7 @@ tbody td{padding:10px 12px;vertical-align:middle}
 .mob-wl-st{font-size:12px;margin-top:1px}
 .mob-wl.none .mob-wl-st{display:none}
 .mob-wl-a{display:flex;flex-wrap:wrap;gap:4px;margin-inline-start:auto}
+.mob-new{cursor:pointer;margin:0 0 8px;padding:8px 12px;border-radius:var(--radius-sm);background:var(--blue-l);color:var(--blue);font-weight:700;font-size:13px}
 .mob-missing{margin-top:8px;font-size:12.5px;font-weight:700;color:var(--orange);background:var(--orange-l);border-radius:var(--radius-xs);padding:6px 10px}
 .cust-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
 .cust-card{border:1px solid var(--gray2);border-top:4px solid var(--orange);border-radius:var(--radius-sm);padding:12px;background:var(--white,#fff);box-shadow:0 1px 3px rgba(16,36,70,.06)}
@@ -748,7 +749,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 62-ب</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 63</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -13929,9 +13930,37 @@ async function mobLoad(force) {
       const r = await sb.from('att_checkins').select('*').eq('day', attDate).order('client_at');
       if (r.error) throw r.error; MOB.checkins[attDate] = r.data || [];
     }
+    MOB.loadedAt = new Date();
   } catch (e) { MOB.err = 'تعذّر تحميل بيانات الموبايل: ' + (e.message || e); }
   finally { MOB.loading = false; }
 }
+// ── تحديث تلقائي: كل دقيقة ما دامت البطاقة ظاهرة، وفوراً عند الرجوع للصفحة ──
+function mobSig() {
+  return JSON.stringify([(MOB.checkins[attDate] || []).map(c => [c.id, c.status, c.eng_decision, c.eng_project, c.at]),
+    (MOB.workers || []).map(w => [w.id, w.device_id, w.seen_at, w.active, w.fixed_place]), ((MOB.fixedWeek || {}).rows || []).length]);
+}
+async function mobAuto() {
+  const box = document.getElementById('mob-att');
+  if (document.hidden || !box || !box.offsetParent || !mobOn() || MOB.loading || !MOB.sites || MOB.err) return;
+  if (document.querySelector('#modal-mob-map.open, #modal-mob-map[style*="flex"]')) return;   // نافذة الخريطة مفتوحة
+  const before = mobSig(), day = attDate;
+  await mobLoad(true);
+  if (MOB.err) { MOB.err = ''; return; }            // انقطاع عابر: نبقي ما هو معروض كما هو
+  if (day !== attDate) return;
+  if (mobSig() === before) { mobStamp(); return; }
+  if (MOB.touched) {                               // المستخدم يحدد أو يغيّر الآن: لا نمسح اختياراته
+    const n = document.getElementById('mob-new');
+    if (n) n.style.display = ''; mobStamp(); return;
+  }
+  mobRender();
+}
+function mobStamp() {
+  const el = document.getElementById('mob-upd');
+  if (el && MOB.loadedAt) el.textContent = 'آخر تحديث ' + MOB.loadedAt.toLocaleTimeString('en-GB', mobTz) + ' — يتحدث تلقائياً كل دقيقة';
+}
+setInterval(mobAuto, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) mobAuto(); });
+document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#mob-att') && e.target.matches('.mob-sel, .mob-proj, .mob-dec, .mob-pc-all input, .mob-tbl th input')) MOB.touched = true; });
 function mobSheetNames() {
   const set = new Set();
   const from = attShift(attDate, -28);
@@ -14016,9 +14045,12 @@ async function mobRender(force) {
       <div class="ct">📱 حضور العمال من الموبايل</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">${[['today','اليوم'],['workers','روابط العمال'],['eng','المهندسون'],['sites','مواقع المشاريع']].map(head).join('')}
         <button class="btn btn-sm" onclick="mobRender(true)" title="تحديث">🔄</button>
-        <button class="btn btn-sm" onclick="mobToggle(false)" title="إخفاء الميزة — لا يؤثر على كشوف الأجور">⏸</button></div></div>${inner}</div>`;
+        <button class="btn btn-sm" onclick="mobToggle(false)" title="إخفاء الميزة — لا يؤثر على كشوف الأجور">⏸</button></div></div>
+      <div id="mob-upd" class="mob-muted" style="text-align:start;margin:0 0 6px;font-size:11.5px"></div>
+      <div id="mob-new" class="mob-new" style="display:none" onclick="mobRender()">🔔 وصلت تسجيلات جديدة — اضغط هنا لعرضها <span class="mob-muted" style="margin:0">(لم نحدّث تلقائياً حتى لا يضيع ما حددته)</span></div>${inner}</div>`;
   if (force || !MOB.sites || !MOB.checkins[attDate]) { box.innerHTML = shell('<p class="mob-muted">جارٍ التحميل…</p>'); await mobLoad(force); }
   if (MOB.err) { box.innerHTML = shell(`<p class="mob-muted">⚠️ ${esc(MOB.err)}</p>`); return; }
+  MOB.touched = false; setTimeout(mobStamp, 0);
   let inner = '';
   if (MOB.tab === 'today') {
     const rows = mobDayRows(), dk = attDayKey(attDate);
