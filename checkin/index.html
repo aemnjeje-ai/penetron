@@ -105,7 +105,45 @@ async function rpc(fn, body) {
 
 // ── طابور التسجيلات عند انقطاع النت ──
 function queueGet() { try { return JSON.parse(store(LS.queue) || '[]'); } catch (e) { return []; } }
-function queueSet(q) { store(LS.queue, JSON.stringify(q)); renderQueue(); }
+function queueSet(q) { store(LS.queue, JSON.stringify(q)); renderQueue(); mirrorQueue(q); }
+// ── نسخة من الطابور يقرؤها العامل الخلفي (sw.js) ليرسلها وحده عند رجوع النت ولو كانت الصفحة مقفولة ──
+const qKey = it => it.p_kind + '|' + it.p_client_at;
+const BG = 'serviceWorker' in navigator && 'SyncManager' in window && 'indexedDB' in window;   // أندرويد/Chrome. الآيفون لا يدعمها
+function idb() {
+  return new Promise((ok, fail) => { const r = indexedDB.open('att', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('q');
+    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); });
+}
+async function idbKeys() { const db = await idb(); return new Promise((ok, fail) => { const r = db.transaction('q').objectStore('q').getAllKeys(); r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); }); }
+async function mirrorQueue(q) {
+  if (!BG) return;
+  try {
+    const db = await idb(), have = new Set(await idbKeys()), want = new Set(q.filter(it => it._bg).map(qKey));
+    await new Promise((ok, fail) => { const t = db.transaction('q', 'readwrite'), st = t.objectStore('q');
+      q.filter(it => !it._bg).forEach(it => { const c = Object.assign({}, it); st.put(c, qKey(it)); });
+      have.forEach(k => { if (!want.has(k) && !q.some(it => qKey(it) === k)) st.delete(k); });
+      t.oncomplete = ok; t.onerror = () => fail(t.error); });
+    if (q.length) {   // نعلّم ما نُسخ، ونطلب (أو نجدد) من المتصفح الإرسال عند رجوع النت — المتصفح يتوقف بعد محاولات فاشلة
+      if (q.some(it => !it._bg)) store(LS.queue, JSON.stringify(q.map(it => Object.assign(it, { _bg: 1 }))));
+      const reg = await navigator.serviceWorker.ready; await reg.sync.register('att-flush');
+    }
+  } catch (e) {}
+}
+// ما أرسله العامل الخلفي يختفي من IndexedDB: نحذفه من الطابور هنا أيضاً ونبلغ العامل
+async function reconcileBg() {
+  if (!BG) return 0;
+  try {
+    const q = queueGet(); if (!q.some(it => it._bg)) return 0;
+    const keys = new Set(await idbKeys()), gone = q.filter(it => it._bg && !keys.has(qKey(it)));
+    if (!gone.length) return 0;
+    store(LS.queue, JSON.stringify(queueGet().filter(it => !gone.some(g => qKey(g) === qKey(it))))); renderQueue();
+    const t = gone.map(it => new Date(it.p_client_at).toLocaleTimeString('ar-LY', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Tripoli' })).join('، ');
+    show('ok', `✔ وصل تسجيلك المحفوظ (الساعة ${t}) إلى المنظومة.`); loadWeek();
+    return gone.length;
+  } catch (e) { return 0; }
+}
+if (BG) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'att-sent') reconcileBg(); });
+if (BG) reconcileBg().then(() => mirrorQueue(queueGet()));
 function renderQueue() {
   const q = queueGet(), el = document.getElementById('queue');
   el.style.display = q.length ? 'block' : 'none';
@@ -114,17 +152,18 @@ function renderQueue() {
 let flushing = false;   // رجوع النت وفتح الصفحة والمؤقت قد تنطلق معاً: إرسال واحد فقط في كل مرة
 async function flushQueue() {
   if (flushing) return;
-  const q = queueGet(); if (!q.length || !navigator.onLine) return;
   flushing = true;
   try {
+  await reconcileBg();
+  const q = queueGet(); if (!q.length || !navigator.onLine) return;
   const left = [], sent = [];
   for (const it of q) {
-    try { const res = await rpc('att_checkin', it); if (res && res.ok !== false) sent.push(it); /* الرفض النهائي لا يُعاد */ }
+    try { const { _bg, ...body } = it; const res = await rpc('att_checkin', body); if (res && res.ok !== false) sent.push(it); /* الرفض النهائي لا يُعاد */ }
     catch (e) { left.push(it); }
   }
   // نحذف ما وصل فقط، ولا نمسح تسجيلاً جديداً أُضيف للطابور أثناء الإرسال
-  const key = it => it.p_kind + '|' + it.p_client_at, done = new Set(q.filter(it => !left.includes(it)).map(key));
-  queueSet(queueGet().filter(it => !done.has(key(it))));
+  const done = new Set(q.filter(it => !left.includes(it)).map(qKey));
+  queueSet(queueGet().filter(it => !done.has(qKey(it))));
   if (sent.length) {
     const t = sent.map(it => new Date(it.p_client_at).toLocaleTimeString('ar-LY', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Tripoli' })).join('، ');
     show('ok', `✔ رجع النت ووصل تسجيلك المحفوظ (الساعة ${t}) إلى المنظومة.`);
@@ -174,7 +213,7 @@ async function checkin(kind) {
   } catch (e) {
     // لا نت: نحفظ التسجيل بوقته وموقعه، ويُرسل لاحقاً
     const q = queueGet(); q.push(body); queueSet(q);
-    show('warn', `📶 لا يوجد نت الآن. حُفظ ${kind === 'in' ? 'وصولك' : 'مغادرتك'} في الموبايل الساعة ${new Date().toLocaleTimeString('ar-LY', { hour: '2-digit', minute: '2-digit' })} وسيُرسل وحده عند توفر النت. لا تحذف هذه الصفحة.`);
+    show('warn', `📶 لا يوجد نت الآن. حُفظ ${kind === 'in' ? 'وصولك' : 'مغادرتك'} في الموبايل الساعة ${new Date().toLocaleTimeString('ar-LY', { hour: '2-digit', minute: '2-digit' })} وسيُرسل وحده عند توفر النت${BG ? ' حتى لو قفلت الصفحة' : ' — افتح هذا الرابط مرة عندما يتوفر النت'}. لا تمسح بيانات المتصفح.`);
   }
   bIn.disabled = bOut.disabled = false;
 }
