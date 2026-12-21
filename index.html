@@ -749,7 +749,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 63</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 66</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -2903,6 +2903,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
   <div class="modal">
     <div class="modal-header"><h3 id="emp-modal-title"><svg class="ic"><use href="#i-user"/></svg> إضافة موظف</h3><button class="modal-close" onclick="closeModal('modal-add-employee')"><svg class="ic"><use href="#i-x"/></svg> </button></div>
     <input type="hidden" id="emp-edit-id" value="">
+    <div id="emp-rename-note"></div>
     <div class="fg fg2">
       <div class="field"><label>الاسم *</label><input type="text" id="emp-name" placeholder="اسم الموظف"></div>
       <div class="field"><label>الوظيفة</label><input type="text" id="emp-position" placeholder="عامل عزل / محاسب..."></div>
@@ -15161,6 +15162,66 @@ function toggleSalaryField() {
   document.getElementById('emp-daily-rate-field').style.display = type==='يومي'?'flex':'none';
 }
 
+// ═══ تغيير اسم موظف: الاسم محفوظ نصاً في كشوف الأجور وتكلفة المشاريع والرواتب والسلف وحضور الموبايل ═══
+// الأسبوع الذي فيه الاسم الجديد كسطر مستقل (شخص آخر بنفس الاسم أو مكرر) لا يُغيَّر، ويُذكر للمستخدم
+function moveEmployeeRefs(oldName, newName, empId, dry) {
+  const c = { rows: 0, weeks: 0, transferred: 0, labour: 0, salaries: 0, advances: 0, clash: [] };
+  (db.weeks || []).forEach(w => {
+    const ws = w.workers || [], hit = ws.filter(x => (x.name || '').trim() === oldName);
+    if (!hit.length) return;
+    if (ws.some(x => (x.name || '').trim() === newName)) { c.clash.push(w.label || w.id); return; }
+    c.weeks++; c.rows += hit.length; if (w.transferred) c.transferred++;
+    if (!dry) hit.forEach(x => x.name = newName);
+  });
+  (db.projects || []).forEach(p => (p.labourDetail || []).forEach(r => { if ((r.name || '').trim() === oldName) { c.labour++; if (!dry) r.name = newName; } }));
+  (db.salaryPayments || []).forEach(p => { if ((empId && p.employeeId === empId) ? p.employeeName !== newName : p.employeeName === oldName) { c.salaries++; if (!dry) p.employeeName = newName; } });
+  (db.advances || []).forEach(a => { if ((a.person || '').trim() === oldName) { c.advances++; if (!dry) a.person = newName; } });
+  return c;
+}
+function empRenameText(c) {
+  return [c.rows ? `${c.rows} سطر في كشوف الأجور (${c.weeks} أسبوع${c.transferred ? '، منها ' + c.transferred + ' منقولة للمحاسبة' : ''})` : '',
+    c.labour ? `${c.labour} في تكلفة عمالة المشاريع` : '', c.salaries ? `${c.salaries} في الرواتب` : '', c.advances ? `${c.advances} في السلف` : ''].filter(Boolean).join('، ');
+}
+// حضور الموبايل في Supabase: الرابط وتسجيلاته باسم العامل
+async function empRenameMobile(oldName, newName) {
+  if (typeof sb === 'undefined' || !sb) return '';
+  try {
+    const { data: ex } = await sb.from('att_workers').select('id,name').in('name', [oldName, newName]);
+    const o = (ex || []).find(x => x.name === oldName), n = (ex || []).find(x => x.name === newName);
+    let msg = '';
+    if (o && n) msg = `⚠️ يوجد رابط موبايل باسم «${newName}» وآخر باسم «${oldName}»: لم يُغيَّر رابط الموبايل. أوقف أحدهما من «روابط العمال».`;
+    else if (o) { const r = await sb.from('att_workers').update({ name: newName }).eq('id', o.id); if (r.error) throw r.error; }
+    if (!(o && n)) { const r = await sb.from('att_checkins').update({ worker_name: newName }).eq('worker_name', oldName); if (r.error) throw r.error; }
+    if (typeof MOB !== 'undefined') { MOB.workers = null; MOB.sites = null; }
+    return msg;
+  } catch (e) { return '⚠️ لم يُحدَّث اسم العامل في حضور الموبايل: ' + (e.message || e); }
+}
+async function applyEmployeeRename(oldName, newName, empId) {
+  const c = moveEmployeeRefs(oldName, newName, empId, false);
+  const mob = await empRenameMobile(oldName, newName);
+  save(); logActivity('تغيير اسم موظف', `${oldName} ← ${newName}: ${empRenameText(c) || 'لا سجلات'}`); refreshAll();
+  alert(`✅ تم تحديث الاسم «${oldName}» ← «${newName}»${empRenameText(c) ? ' في: ' + empRenameText(c) : ''}.`
+    + (c.clash.length ? `\n\n⚠️ لم يُغيَّر في: ${c.clash.join('، ')} — لأن فيها سطراً آخر باسم «${newName}» (شخص آخر أو مكرر). راجعها يدوياً.` : '')
+    + (mob ? '\n\n' + mob : ''));
+}
+// أسماء سابقة لهذا الموظف (من سجل التدقيق) ما زالت باقية في السجلات — لتصحيح ما غُيّر قبل وجود هذه الميزة
+function empStaleNames(emp) {
+  const old = new Set();
+  (db.auditTrail || []).forEach(a => { if (a && a.c === 'employees' && String(a.r) === String(emp.id) && a.b) { const n = String(a.b).split(' | ')[0].trim(); if (n && n !== emp.name) old.add(n); } });
+  return [...old].map(n => ({ n, c: moveEmployeeRefs(n, emp.name, null, true) })).filter(x => empRenameText(x.c) || x.c.clash.length);
+}
+function empRenameNote(emp) {
+  const el = document.getElementById('emp-rename-note'); if (!el) return;
+  const st = emp ? empStaleNames(emp) : [];
+  el.innerHTML = st.map(x => `<div class="alert al-warning" style="margin-bottom:10px"><div>الاسم السابق «<b>${esc(x.n)}</b>» ما زال في: ${empRenameText(x.c) || '—'}${x.c.clash.length ? `<br>لن يتغيّر في ${esc(x.c.clash.join('، '))} (فيها سطر آخر باسم «${esc(emp.name)}»).` : ''}
+      ${empRenameText(x.c) ? `<div style="margin-top:6px"><button class="btn btn-sm btn-gold" onclick="empFixStale(${emp.id}, '${escJs(x.n)}')">🔁 حدّثه إلى «${esc(emp.name)}»</button></div>` : ''}</div></div>`).join('');
+}
+async function empFixStale(id, oldName) {
+  const emp = db.employees.find(e => e.id === id); if (!emp) return;
+  if (!confirm(`تحديث الاسم «${oldName}» إلى «${emp.name}» في كل السجلات؟`)) return;
+  await applyEmployeeRename(oldName, emp.name, emp.id); empRenameNote(emp);
+}
+
 function saveEmployee() {
   const name = document.getElementById('emp-name').value.trim();
   if (!name) { alert('أدخل اسم الموظف'); return; }
@@ -15175,8 +15236,14 @@ function saveEmployee() {
     weeklySalary: type==='أسبوعي'?(parseFloat(document.getElementById('emp-weekly-salary').value)||0):0,
     dailyRate: type==='يومي'?(parseFloat(document.getElementById('emp-daily-rate').value)||85):0
   };
+  let renamed = null;
   if (editId) {
     const emp = db.employees.find(e=>e.id===editId);
+    if (emp && emp.name !== name) {
+      if (db.employees.some(e => e.id !== editId && e.name === name)) { alert(`يوجد موظف آخر باسم «${name}». اختر اسماً مختلفاً.`); return; }
+      const c = moveEmployeeRefs(emp.name, name, emp.id, true);
+      if ((empRenameText(c) || c.clash.length) && confirm(`تغيير الاسم من «${emp.name}» إلى «${name}».\n\nالاسم القديم موجود في: ${empRenameText(c) || '—'}${c.clash.length ? `\n⚠️ لن يتغيّر في ${c.clash.join('، ')} (فيها سطر آخر باسم «${name}»).` : ''}\n\nموافق = تحديثه في كل هذه السجلات وفي حضور الموبايل (موصى به)\nإلغاء = تغيير الاسم في الموارد البشرية فقط`)) renamed = emp.name;
+    }
     if (emp) Object.assign(emp, empData);
   } else {
     db.employees.push({ id: Date.now(), ...empData, status: 'نشط' });
@@ -15188,9 +15255,11 @@ function saveEmployee() {
   document.getElementById('emp-modal-title').innerHTML = '<svg class="ic"><use href="#i-user"/></svg> إضافة موظف';
   document.getElementById('emp-save-btn').innerHTML = '<svg class="ic"><use href="#i-check"/></svg> حفظ';
   refreshAll();
+  if (renamed) applyEmployeeRename(renamed, name, editId);
 }
 
 function openNewEmployeeModal() {
+  empRenameNote(null);
   document.getElementById('emp-edit-id').value = '';
   ['emp-name','emp-position','emp-phone','emp-hire-date','emp-location'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('emp-type').value = 'دائم';
@@ -15208,6 +15277,7 @@ function editEmployee(id) {
   if (!emp) return;
   document.getElementById('emp-edit-id').value = id;
   document.getElementById('emp-name').value = emp.name;
+  empRenameNote(emp);
   document.getElementById('emp-position').value = emp.position||'';
   document.getElementById('emp-phone').value = emp.phone||'';
   document.getElementById('emp-hire-date').value = emp.hireDate||'';
