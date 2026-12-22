@@ -11391,12 +11391,17 @@ function statementGap(p) {
 }
 
 // ═══ إعداد المستخلص: يبدأ من المصروف الفعلي، ثم تُعدَّل القيم للعميل دون أن تتغيّر التكلفة المسجَّلة ═══
-// p.clientStmt = { basis:'spent'|'agreed', edits:{ key:{on,desc,qty,price,base} }, extra:[{desc,qty,unit,price}] }
-// Only what the user changed is stored, so later spending keeps flowing into the untouched lines.
+// p.clientStmt = { basis:'spent'|'agreed', pct, edits:{ key:{on,desc,qty,price,base} }, extra:[{desc,qty,unit,price}] }
+// Only what the user changed is stored, so later spending keeps flowing into the untouched lines, with the same profit %.
 function statementBasis(p) {
   if (p.clientStmt && p.clientStmt.basis) return p.clientStmt.basis;
   if (hasProfitSplit(p)) return 'agreed';                       // the partner supplies the materials; our cost is not the client's price
-  return statementSpentRows(p).some(x => x.cost > 0) ? 'spent' : 'agreed';
+  if (isCostPlus(p)) return 'spent';
+  // Not chosen yet. A real price agreement (lump sum, metres × price, or lines that add up to the value) → agreed.
+  const wb = p.workBreakdown || {}, total = breakdownTotal(p), value = +p.valEst || 0;
+  const metres = (wb.workItems && wb.workItems.length) ? wb.workItems.reduce((t,w)=>t+(+w.qty||0),0) : (+wb.meterQty||0);
+  const priced = total > 0 ? (wb.pricingMethod === 'مقطوعية' || metres > 1 || Math.abs(total - value) <= 1) : value > 0;
+  return !priced && statementSpentRows(p).some(x => x.cost > 0) ? 'spent' : 'agreed';
 }
 // What was really spent on the project, one line per labour / item / expense account, at cost
 function statementSpentRows(p) {
@@ -11423,9 +11428,9 @@ function statementSpentRows(p) {
 // The spent rows with the user's saved changes on top, plus the lines added by hand
 function statementRows(p) {
   const st = p.clientStmt || {}, ed = st.edits || {};
-  return statementSpentRows(p).map(x => {
-    const e = ed[x.key]; if (!e) return { ...x, def:x };
-    const m = { ...x, def:x }; ['on','desc','qty','price'].forEach(k => { if (e[k] !== undefined) m[k] = e[k]; });
+  return statementSpentRows(p).map(raw => {
+    const x = { ...raw, price:r2c(raw.price * (1 + (+st.pct||0)/100)) }, e = ed[x.key]; if (!e) return { ...x, raw, def:x };
+    const m = { ...x, raw, def:x }; ['on','desc','qty','price'].forEach(k => { if (e[k] !== undefined) m[k] = e[k]; });
     m.base = e.base; if ((e.qty !== undefined || e.price !== undefined) && e.base !== undefined && Math.abs(e.base - x.cost) > 0.5) m.stale = e.base;
     return m;
   }).concat((st.extra||[]).map(x => ({ group:'extra', on:true, cost:0, unit:'', ...x })));
@@ -11433,10 +11438,10 @@ function statementRows(p) {
 const stmtLine = x => r2c((+x.qty||0) * (+x.price||0));
 const stmtSum = rows => r2c(rows.filter(x => x.on).reduce((t,x) => t + stmtLine(x), 0));
 
-let stmtEd = null;   // { id, withLetterhead, basis, rows }
+let stmtEd = null;   // { id, withLetterhead, basis, pct, rows }
 function openStatementEditor(projectName, withLetterhead=true) {
   const p = db.projects.find(pr=>pr.name===projectName); if (!p) return;
-  stmtEd = { id:p.id, withLetterhead, basis:statementBasis(p), rows:statementRows(p) };
+  stmtEd = { id:p.id, withLetterhead, basis:statementBasis(p), pct:+(p.clientStmt||{}).pct || 0, rows:statementRows(p) };
   document.getElementById('st-title').textContent = 'إعداد المستخلص — ' + p.name;
   renderStatementEditor(); openModal('modal-client-stmt');
 }
@@ -11458,12 +11463,12 @@ function renderStatementEditor() {
           <td id="st-line-${i}" style="font-weight:800;white-space:nowrap"></td>
           <td style="color:var(--text2);white-space:nowrap">${x.group==='extra'?'—':fmt(x.cost,2)}</td></tr>`; }).join('')}</tbody></table></div>`;
   document.getElementById('st-content').innerHTML = `
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${tab('spent','من المصروف الفعلي')}${tab('agreed','حسب العرض المتفق عليه')}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${tab('spent','تكلفة + ربح (من المصروف الفعلي)')}${tab('agreed','سعر متفق عليه (متر أو مقطوعية)')}</div>
     <div id="st-totals"></div>
     ${spent ? table + `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
         <button type="button" class="btn btn-teal btn-sm" onclick="stmtEd.rows.push({group:'extra',on:true,cost:0,desc:'',unit:'',qty:1,price:0});renderStatementEditor()">➕ إضافة بند</button>
-        <span style="font-size:12px">رفع كل الأسعار فوق التكلفة بنسبة</span>
-        <input type="number" id="st-pct" min="0" step="any" dir="ltr" value="20" aria-label="نسبة الزيادة" style="width:70px;padding:5px 7px;border:1px solid var(--gray2);border-radius:7px"> %
+        <span style="font-size:12px">نسبة الربح فوق التكلفة</span>
+        <input type="number" id="st-pct" min="0" step="any" dir="ltr" value="${stmtEd.pct}" aria-label="نسبة الربح" style="width:70px;padding:5px 7px;border:1px solid var(--gray2);border-radius:7px"> %
         <button type="button" class="btn btn-gold btn-sm" onclick="stmtRaiseAll()">تطبيق</button>
         <button type="button" class="btn btn-sm" onclick="stmtResetAll()">إرجاع للمصروف</button></div>
       <div style="font-size:11px;color:var(--text2);margin-top:8px">التعديل هنا يخص ورقة العميل فقط، ولا يغيّر التكلفة المسجّلة ولا المخزون. عمود «تكلفتنا» لا يُطبع.</div>` : ''}
@@ -11478,14 +11483,18 @@ function stmtEdit(i, k, v) {
   if (k !== 'desc') { delete x.stale; x.base = x.cost; }
   stmtTotals();
 }
+function stmtSetPct(pct) {
+  stmtEd.pct = pct;
+  stmtEd.rows.forEach(x => { if (x.def) { x.def = { ...x.raw, price:r2c(x.raw.price * (1 + pct/100)) }; x.price = x.def.price; if (x.qty === x.def.qty) { delete x.stale; delete x.base; } } });
+}
 function stmtRaiseAll() {
   const pct = parseFloat(document.getElementById('st-pct').value) || 0;
-  stmtEd.rows.forEach(x => { if (x.def) { x.price = r2c(x.def.price * (1 + pct/100)); x.base = x.cost; delete x.stale; } });
-  renderStatementEditor(); document.getElementById('st-pct').value = pct;
+  if (stmtEd.rows.some(x => x.def && x.price !== x.def.price) && !confirm('ستحل النسبة محل الأسعار التي عدّلتها يدوياً. متابعة؟')) return;
+  stmtSetPct(pct); renderStatementEditor();
 }
 function stmtResetAll() {
   if (!confirm('إلغاء كل تعديلاتك وإرجاع البنود إلى المصروف الفعلي؟')) return;
-  stmtEd.rows = stmtEd.rows.filter(x => x.def).map(x => ({ ...x.def, def:x.def })); renderStatementEditor();
+  stmtEd.pct = 0; stmtEd.rows = stmtEd.rows.filter(x => x.def).map(x => ({ ...x.raw, raw:x.raw, def:x.raw })); renderStatementEditor();
 }
 function stmtTotals() {
   const p = db.projects.find(x=>x.id===stmtEd.id); if (!p) return;
@@ -11510,7 +11519,7 @@ function saveStatement(andPrint) {
     const e = {}; ['on','desc','qty','price'].forEach(k => { if (x[k] !== x.def[k]) e[k] = x[k]; });
     if (Object.keys(e).length) edits[x.key] = { ...e, base: x.base !== undefined ? x.base : x.cost };
   });
-  p.clientStmt = { basis:stmtEd.basis, edits, extra };
+  p.clientStmt = { basis:stmtEd.basis, pct:stmtEd.pct, edits, extra };
   const lh = stmtEd.withLetterhead;
   logActivity('إعداد مستخلص العميل', `${p.name} — ${stmtEd.basis==='spent' ? fmt(stmtSum(statementRows(p)),2)+' د.ل من المصروف' : 'حسب العرض'}`);
   save(); closeModal('modal-client-stmt'); refreshAll();
