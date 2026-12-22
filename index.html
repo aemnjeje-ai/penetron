@@ -10134,12 +10134,9 @@ function collectIntegrityFindings() {
   { const b = calcBalanceSheetData(); if (!near(b.assetsTotal - b.liabilitiesTotal, b.equity, 1) || !near(b.cashBalance, calcCashBalance(), 1)) add('خطير','الميزانية','الميزانية لا تتوازن مع الصندوق'); }
   // 14) Client statement ↔ project card
   db.projects.forEach(p => {
-    const wb = p.workBreakdown; if (!wb) return;
-    const work = wb.pricingMethod==='مقطوعية' ? (wb.workTotal||0) : ((wb.workItems&&wb.workItems.length) ? wb.workItems.reduce((s,w)=>s+(w.qty||0)*(w.price||0),0) : (wb.meterQty||0)*(wb.meterPrice||0));
-    const mats = (wb.items||[]).reduce((s,i)=>s+(i.qty||0)*(i.price||0),0);
-    const contract = (work+mats)*(1-(wb.discount||0)/100);
-    if (contract>0 && p.valEst>0 && Math.abs(contract-p.valEst) > 1)
-      add('تنبيه','المستخلص',`${p.name}: قيمة المستخلص ${fmt(contract,2)} ≠ قيمة المشروع ${fmt(p.valEst,2)} (فرق ${fmt(contract-p.valEst,2)} يظهر للعميل كمتبقٍ)`,'وحّد القيمتين من ✏️ تعديل المشروع');
+    const gap = statementGap(p);
+    if (gap) { const contract = gap.total;
+      add('تنبيه','المستخلص',`${p.name}: قيمة المستخلص ${fmt(contract,2)} ≠ قيمة المشروع ${fmt(p.valEst,2)} (فرق ${fmt(contract-p.valEst,2)} يظهر للعميل كمتبقٍ)`,'وحّد القيمتين من ✏️ تعديل المشروع'); }
   });
   return F;
 }
@@ -10150,7 +10147,7 @@ function integrityPrintTest() {
   printWithLetterhead = (t,s,n,d,b) => { body = String(b||''); };
   const t = (name, fn) => { try { body=''; fn(); if (/NaN|undefined|\[object/.test(body)) bad.push(`${name}: يحوي NaN/undefined`); } catch(e) { bad.push(`${name}: ${String(e.message).slice(0,70)}`); } };
   try {
-    db.projects.forEach(p => { t('مستخلص '+p.name, ()=>printClientStatement(p.name,true)); t('ملخص داخلي '+p.name, ()=>printProjectSummary(p.name,true)); if (p.kind==='مشاركة') t('كشف تنفيذ '+p.name, ()=>printExecutionCosts(p.name,true)); });
+    db.projects.forEach(p => { t('مستخلص '+p.name, ()=>printClientStatement(p.name,true,true)); t('ملخص داخلي '+p.name, ()=>printProjectSummary(p.name,true)); if (p.kind==='مشاركة') t('كشف تنفيذ '+p.name, ()=>printExecutionCosts(p.name,true)); });
     db.orders.forEach(o => { t('أمر شراء', ()=>printOrderById(o.id,true)); t('طلب مواد', ()=>printSupplierRequest(o.id,true)); });
     db.invoices.forEach(i => t('فاتورة '+i.customerName, ()=>printInvoiceById(i.id,true)));
     db.projectPayments.forEach(p => t('إيصال دفعة', ()=>printPaymentReceipt(p.id,true)));
@@ -11369,9 +11366,31 @@ function setStmtMaterials(id, val) {
   save();
 }
 
-function printClientStatement(projectName, withLetterhead=true) {
+// What the client statement adds up to: work lines + materials − discount (0 = no breakdown, the statement then uses valEst)
+function breakdownTotal(p) {
+  const wb = p.workBreakdown; if (!wb) return 0;
+  const work = wb.pricingMethod === 'مقطوعية' ? (wb.workTotal||0)
+    : ((wb.workItems && wb.workItems.length) ? wb.workItems.reduce((s,w)=>s+(w.qty||0)*(w.price||0),0) : (wb.meterQty||0)*(wb.meterPrice||0));
+  const mats = (wb.items||[]).reduce((s,i)=>s+(i.qty||0)*(i.price||0),0);
+  return (work + mats) * (1 - (wb.discount||0)/100);
+}
+// The statement must ask the client for the project value. Returns null when they agree (within 1 LYD of rounding).
+// Profit-split projects are skipped: their valEst is OUR share, not the client's price.
+function statementGap(p) {
+  const total = breakdownTotal(p), value = +p.valEst || 0;
+  if (!(total > 0) || !(value > 0) || hasProfitSplit(p) || Math.abs(total - value) <= 1) return null;
+  return { total, value, diff: total - value };
+}
+
+// skipGapCheck: the integrity check renders every statement and reports the gap itself
+function printClientStatement(projectName, withLetterhead=true, skipGapCheck=false) {
   const p = db.projects.find(pr=>pr.name===projectName);
   if (!p) return;
+  const gap = skipGapCheck ? null : statementGap(p);
+  if (gap) {
+    if (confirm(`⛔ لم يُطبع المستخلص: إجماليه لا يساوي قيمة المشروع\n\n${p.name}\n• إجمالي المستخلص: ${fmt(gap.total,2)} د.ل\n• قيمة المشروع: ${fmt(gap.value,2)} د.ل\n• المستخلص ${gap.diff < 0 ? 'أقل' : 'أعلى'} بـ ${fmt(Math.abs(gap.diff),2)} د.ل\n\nصحّح الرقم الخطأ من «تعديل المشروع»: القيمة التقديرية، أو سعر الأعمال.\n\nموافق = فتح تعديل المشروع`)) openEditProject(p.id);
+    return;
+  }
 
   const payments = db.projectPayments.filter(x=>x.projectName===projectName)
                       .sort((a,b)=>(a.date||'').localeCompare(b.date||''));
@@ -11382,18 +11401,7 @@ function printClientStatement(projectName, withLetterhead=true) {
 
   // Derive the agreed value from the saved work breakdown; valEst is only a fallback
   const _wb = p.workBreakdown || null;
-  let contractValue = 0;
-  if (_wb) {
-    const work = (_wb.pricingMethod === 'مقطوعية')
-      ? (_wb.workTotal || 0)
-      : ((_wb.workItems && _wb.workItems.length)
-          ? _wb.workItems.reduce((s,w)=>s+(w.qty||0)*(w.price||0),0)
-          : (_wb.meterQty || 0) * (_wb.meterPrice || 0));
-    const mats = (_wb.items || []).reduce((s,i)=>s + (i.qty||0)*(i.price||0), 0);
-    const gross = work + mats;
-    contractValue = gross * (1 - (_wb.discount || 0)/100);
-  }
-  if (!contractValue) contractValue = p.valEst || 0;
+  const contractValue = breakdownTotal(p) || p.valEst || 0;
 
   const remaining = contractValue - totalPaid;
 
@@ -12214,6 +12222,14 @@ function saveProjectEdit() {
       const matsSum = (p.workBreakdown.items || []).reduce((t,i)=>t+(i.qty||0)*(i.price||0), 0);
       p.workBreakdown.subtotal = mq*mp + matsSum;     // was left at the OLD figure (195,000 after the price became 100)
     }
+  }
+
+  // A lump-sum price has no field of its own in this form, so offer to bring it in line with the project value
+  const lumpGap = p.workBreakdown.pricingMethod === 'مقطوعية' && !(p.workBreakdown.discount > 0) ? statementGap(p) : null;
+  if (lumpGap) {
+    const mats = (p.workBreakdown.items||[]).reduce((t,i)=>t+(i.qty||0)*(i.price||0), 0), lump = r2c(lumpGap.value - mats);
+    if (lump > 0 && confirm(`إجمالي مستخلص العميل ${fmt(lumpGap.total,2)} د.ل، وقيمة المشروع ${fmt(lumpGap.value,2)} د.ل.\n\nموافق = جعل سعر المقطوعية ${fmt(lump,2)} د.ل ليطابق المستخلص قيمة المشروع\nإلغاء = إبقاء السعر كما هو (لن يُطبع المستخلص حتى يتطابقا)`))
+      Object.assign(p.workBreakdown, { workTotal: lump, subtotal: lump + mats, discount: 0 });
   }
 
   // The project and its quote are one deal: mirror what changed here onto the quote
