@@ -11403,6 +11403,13 @@ function statementBasis(p) {
   const priced = total > 0 ? (wb.pricingMethod === 'مقطوعية' || metres > 1 || Math.abs(total - value) <= 1) : value > 0;
   return !priced && statementSpentRows(p).some(x => x.cost > 0) ? 'spent' : 'agreed';
 }
+// Profit % on top of cost: the saved one, else the partner agreement's margin, else the company's usual 30%
+const STMT_PCT = 30;
+function statementPct(p) {
+  const st = p.clientStmt || {};
+  if (st.pct !== undefined && st.pct !== null) return +st.pct || 0;
+  return isCostPlus(p) && p.marginPct !== undefined && p.marginPct !== null ? (+p.marginPct || 0) : STMT_PCT;
+}
 // What was really spent on the project, one line per labour / item / expense account, at cost
 function statementSpentRows(p) {
   const rows = [], js = calcProjectJournalSplit(p.name);
@@ -11427,9 +11434,9 @@ function statementSpentRows(p) {
 }
 // The spent rows with the user's saved changes on top, plus the lines added by hand
 function statementRows(p) {
-  const st = p.clientStmt || {}, ed = st.edits || {};
+  const st = p.clientStmt || {}, ed = st.edits || {}, pct = statementPct(p);
   return statementSpentRows(p).map(raw => {
-    const x = { ...raw, price:r2c(raw.price * (1 + (+st.pct||0)/100)) }, e = ed[x.key]; if (!e) return { ...x, raw, def:x };
+    const x = { ...raw, price:r2c(raw.price * (1 + pct/100)) }, e = ed[x.key]; if (!e) return { ...x, raw, def:x };
     const m = { ...x, raw, def:x }; ['on','desc','qty','price'].forEach(k => { if (e[k] !== undefined) m[k] = e[k]; });
     m.base = e.base; if ((e.qty !== undefined || e.price !== undefined) && e.base !== undefined && Math.abs(e.base - x.cost) > 0.5) m.stale = e.base;
     return m;
@@ -11441,7 +11448,7 @@ const stmtSum = rows => r2c(rows.filter(x => x.on).reduce((t,x) => t + stmtLine(
 let stmtEd = null;   // { id, withLetterhead, basis, pct, rows }
 function openStatementEditor(projectName, withLetterhead=true) {
   const p = db.projects.find(pr=>pr.name===projectName); if (!p) return;
-  stmtEd = { id:p.id, withLetterhead, basis:statementBasis(p), pct:+(p.clientStmt||{}).pct || 0, rows:statementRows(p) };
+  stmtEd = { id:p.id, withLetterhead, basis:statementBasis(p), pct:statementPct(p), rows:statementRows(p) };
   document.getElementById('st-title').textContent = 'إعداد المستخلص — ' + p.name;
   renderStatementEditor(); openModal('modal-client-stmt');
 }
@@ -11451,7 +11458,7 @@ function renderStatementEditor() {
   const tab = (b, t) => `<button type="button" class="btn btn-sm ${stmtEd.basis===b?'btn-navy':''}" onclick="stmtEd.basis='${b}';renderStatementEditor()">${t}</button>`;
   const names = { labour:'👷 اليد العاملة', materials:'📦 المواد', other:'📝 مصاريف أخرى', extra:'➕ بنود مضافة' };
   let last = '';
-  const inp = (i, k, v, w, type) => `<input ${type==='text'?'type="text"':'type="number" min="0" step="any" dir="ltr"'} value="${esc(v)}" aria-label="${k}" oninput="stmtEdit(${i},'${k}',this.value)" style="width:${w};padding:5px 7px;border:1px solid var(--gray2);border-radius:7px;font-family:'Cairo',sans-serif;font-size:12px">`;
+  const inp = (i, k, v, w, type) => `<input ${type==='text'?'type="text"':'type="number" min="0" step="any" dir="ltr"'} value="${esc(v)}" aria-label="${k}" id="st-${k}-${i}" oninput="stmtEdit(${i},'${k}',this.value)" style="width:${w};padding:5px 7px;border:1px solid var(--gray2);border-radius:7px;font-family:'Cairo',sans-serif;font-size:12px">`;
   const table = !stmtEd.rows.length ? '<p style="text-align:center;color:var(--text2);padding:16px">لا يوجد مصروف مسجّل على هذا المشروع. أضف البنود يدوياً.</p>'
     : `<div class="tw"><table><thead><tr><th></th><th>البند (كما يراه العميل)</th><th>الكمية</th><th>السعر</th><th>القيمة للعميل</th><th>تكلفتنا</th></tr></thead><tbody>${stmtEd.rows.map((x,i) => {
         const head = x.group !== last ? `<tr><td colspan="6" style="background:var(--gray);font-weight:800;color:var(--navy)">${names[x.group]}</td></tr>` : ''; last = x.group;
@@ -11467,11 +11474,10 @@ function renderStatementEditor() {
     <div id="st-totals"></div>
     ${spent ? table + `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
         <button type="button" class="btn btn-teal btn-sm" onclick="stmtEd.rows.push({group:'extra',on:true,cost:0,desc:'',unit:'',qty:1,price:0});renderStatementEditor()">➕ إضافة بند</button>
-        <span style="font-size:12px">نسبة الربح فوق التكلفة</span>
-        <input type="number" id="st-pct" min="0" step="any" dir="ltr" value="${stmtEd.pct}" aria-label="نسبة الربح" style="width:70px;padding:5px 7px;border:1px solid var(--gray2);border-radius:7px"> %
-        <button type="button" class="btn btn-gold btn-sm" onclick="stmtRaiseAll()">تطبيق</button>
-        <button type="button" class="btn btn-sm" onclick="stmtResetAll()">إرجاع للمصروف</button></div>
-      <div style="font-size:11px;color:var(--text2);margin-top:8px">التعديل هنا يخص ورقة العميل فقط، ولا يغيّر التكلفة المسجّلة ولا المخزون. عمود «تكلفتنا» لا يُطبع.</div>` : ''}
+        <span style="font-size:12px"><b>نسبة الربح فوق التكلفة</b></span>
+        <input type="number" id="st-pct" min="0" step="any" dir="ltr" value="${stmtEd.pct}" aria-label="نسبة الربح" oninput="stmtSetPct(this.value)" style="width:70px;padding:5px 7px;border:1px solid var(--gray2);border-radius:7px"> %
+        <button type="button" class="btn btn-sm" onclick="stmtResetAll()">إلغاء التعديلات اليدوية</button></div>
+      <div style="font-size:11px;color:var(--text2);margin-top:8px">النسبة تسري على كل البنود، إلا السعر الذي تكتبه بيدك. التعديل هنا يخص ورقة العميل فقط، ولا يغيّر التكلفة المسجّلة ولا المخزون. عمود «تكلفتنا» لا يُطبع.</div>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
       <button type="button" class="btn btn-navy" onclick="saveStatement(true)"><svg class="ic"><use href="#i-printer"/></svg> حفظ وطباعة</button>
       <button type="button" class="btn btn-green" onclick="saveStatement(false)">حفظ فقط</button></div>`;
@@ -11483,18 +11489,18 @@ function stmtEdit(i, k, v) {
   if (k !== 'desc') { delete x.stale; x.base = x.cost; }
   stmtTotals();
 }
-function stmtSetPct(pct) {
-  stmtEd.pct = pct;
-  stmtEd.rows.forEach(x => { if (x.def) { x.def = { ...x.raw, price:r2c(x.raw.price * (1 + pct/100)) }; x.price = x.def.price; if (x.qty === x.def.qty) { delete x.stale; delete x.base; } } });
-}
-function stmtRaiseAll() {
-  const pct = parseFloat(document.getElementById('st-pct').value) || 0;
-  if (stmtEd.rows.some(x => x.def && x.price !== x.def.price) && !confirm('ستحل النسبة محل الأسعار التي عدّلتها يدوياً. متابعة؟')) return;
-  stmtSetPct(pct); renderStatementEditor();
+// The % drives every line except the prices typed by hand
+function stmtSetPct(v) {
+  const pct = stmtEd.pct = parseFloat(v) || 0;
+  stmtEd.rows.forEach((x,i) => { if (!x.def) return;
+    const byHand = x.price !== x.def.price;
+    x.def = { ...x.raw, price:r2c(x.raw.price * (1 + pct/100)) };
+    if (!byHand) { x.price = x.def.price; const el = document.getElementById('st-price-'+i); if (el) el.value = x.price; } });
+  stmtTotals();
 }
 function stmtResetAll() {
-  if (!confirm('إلغاء كل تعديلاتك وإرجاع البنود إلى المصروف الفعلي؟')) return;
-  stmtEd.pct = 0; stmtEd.rows = stmtEd.rows.filter(x => x.def).map(x => ({ ...x.raw, raw:x.raw, def:x.raw })); renderStatementEditor();
+  if (!confirm('إلغاء كل تعديلاتك اليدوية والبنود المضافة؟ تبقى نسبة الربح كما هي.')) return;
+  stmtEd.rows = stmtEd.rows.filter(x => x.def).map(x => ({ ...x.def, raw:x.raw, def:x.def })); renderStatementEditor();
 }
 function stmtTotals() {
   const p = db.projects.find(x=>x.id===stmtEd.id); if (!p) return;
