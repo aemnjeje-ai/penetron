@@ -2369,7 +2369,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
 
     <div class="divider"></div>
     <div style="font-weight:800;color:var(--navy);font-size:13px;margin-bottom:6px">
-      🧱 تفصيل المواد المستعملة <span id="ep-mat-title-note" style="font-size:11px;font-weight:400;color:var(--text2)">(التي اشتريتها أنت)</span>
+      🧱 تفصيل المواد المستعملة <span id="ep-mat-title-note" style="font-size:11px;font-weight:400;color:var(--text2)">(مشتراة نقداً أو مصروفة من المخزون)</span>
     </div>
     <div class="po-items">
       <div class="est-o-header" id="ep-mat-head"><div>البيان</div><div>التاريخ</div><div>المبلغ</div><div></div></div>
@@ -5029,7 +5029,7 @@ function saveMaterialIssue() {
   });
 
   // Book the cost against the project without moving cash (materials were paid for at purchase)
-  addJournalEntry(`صرف مواد - ${project}`, 'مصاريف مواد', 'المخزون', total, date, notes, project);
+  addJournalEntry(`صرف مواد - ${project}`, 'مصاريف مواد', 'المخزون', r2c(total), date, notes, project);
   db.journal[db.journal.length-1].issueId = issueId;
   db.journal[db.journal.length-1].locked = true;
 
@@ -5081,7 +5081,7 @@ function returnIssueLine(txId) {
   if (entry) {
     if (!left.length) db.journal = db.journal.filter(e=>e.issueId!==issueId);
     else {
-      entry.amount = left.reduce((s,x)=>s + x.qty*(x.price||0), 0);
+      entry.amount = r2c(left.reduce((s,x)=>s + x.qty*(x.price||0), 0));
       entry.notes = (entry.notes ? entry.notes + ' — ' : '') + `إرجاع ${fmt(q,2)} من ${t.itemName}`;
     }
   }
@@ -12016,7 +12016,7 @@ function partnerFormChanged() {
   if (kind === 'مشاركة' && !cp) splitPreview(); else { const vi = document.getElementById('ep-val'); if (vi) { vi.readOnly = false; vi.classList.remove('readonly-field'); } }
   const lbl = document.getElementById('ep-advance-label'); if (lbl) lbl.textContent = kind === 'مشاركة' ? (cp ? 'مستلم من الشريك (د.ل)' : 'مستلم من الشركة الأم (د.ل)') : 'مستلم من الشركة الأم (د.ل)';
   const imp = document.getElementById('ep-mat-import'); if (imp) imp.textContent = cp ? '📥 جلب من سجل المواد (بالكمية والسعر)' : '📥 جلب من دفتر اليومية';
-  const ml = document.getElementById('ep-mat-title-note'); if (ml) ml.textContent = cp ? '(كل المواد التي وردناها — بالكمية والسعر)' : '(التي اشتريتها أنت)';
+  const ml = document.getElementById('ep-mat-title-note'); if (ml) ml.textContent = cp ? '(كل المواد التي وردناها — بالكمية والسعر)' : '(مشتراة نقداً أو مصروفة من المخزون)';
   renderCostRows('mat'); costplusPreview();
 }
 function costplusPreview() {
@@ -12118,10 +12118,32 @@ function bookedCostFor(projectName, kind) {
 
 // Materials reach a project two ways: bought with cash, or issued from stock
 function journalRowsFor(projectName, kind) {
-  return db.journal
+  const rows = db.journal
     .filter(e => e.project===projectName && !e.invoiceId && !e.orderId && isProjectCostEntry(e)
                  && (COST_KIND[kind].match(e.debit) || (kind==='mat' && e.credit==='المخزون')))
-    .map(e => ({ desc:e.desc, date:e.date, amount:e.amount }));
+    .map(e => ({ desc:e.desc, date:e.date, amount:r2c(e.amount) }));
+  return kind === 'mat' ? expandIssueRows(projectName, rows) : rows;
+}
+// A stock issue is one journal entry («صرف مواد - المشروع»). Show the items it contains instead: name, quantity, value.
+// Rows the user typed or changed match no issue and stay as they are; the total never changes.
+function expandIssueRows(projectName, rows) {
+  const used = new Set();
+  return rows.flatMap(row => {
+    if (row.qty || row.price) return [row];
+    const e = db.journal.find(j => j.issueId && !used.has(j.issueId) && j.project === projectName && j.credit === 'المخزون'
+      && j.desc === row.desc && j.date === row.date && Math.abs(j.amount - row.amount) < 0.01);
+    if (!e) return [row];
+    used.add(e.issueId);
+    const by = {};
+    db.transactions.filter(t => t.issueId === e.issueId && t.qty > 0).forEach(t => {
+      const g = by[t.itemName] = by[t.itemName] || { qty:0, amount:0, unit:(db.items.find(x => x.id === t.itemId) || {}).unit || '' };
+      g.qty += +t.qty || 0; g.amount += (+t.qty||0) * (+t.price||0); });
+    const out = Object.entries(by).map(([n,g]) => ({ desc:`${n || '—'} × ${+g.qty.toFixed(3)}${g.unit ? ' ' + g.unit : ''}`, date:row.date, amount:r2c(g.amount) }));
+    const diff = r2c(row.amount - out.reduce((t,x) => t + x.amount, 0));
+    if (!out.length || Math.abs(diff) > 0.05) return [row];       // the items do not explain the entry: keep the entry
+    out[out.length-1].amount = r2c(out[out.length-1].amount + diff);
+    return out;
+  });
 }
 
 function updateCostTotal(kind) {
@@ -12313,6 +12335,8 @@ function openEditProject(id) {
   costRows.mat   = Array.isArray(p.materialsDetail) ? JSON.parse(JSON.stringify(p.materialsDetail)) : [];
   costRows.oper  = Array.isArray(p.operatingDetail) ? JSON.parse(JSON.stringify(p.operatingDetail)) : [];
   costRows.trans = Array.isArray(p.transportDetail) ? JSON.parse(JSON.stringify(p.transportDetail)) : [];
+  ['mat','oper','trans'].forEach(k => costRows[k].forEach(x => { if (typeof x.amount === 'number') x.amount = r2c(x.amount); }));   // no 6593.879999999999 in the boxes
+  if (p.kind !== 'مشاركة') costRows.mat = expandIssueRows(p.name, costRows.mat);
   renderCostRows('mat'); renderCostRows('oper'); renderCostRows('trans');
   partnerFormChanged();
 
