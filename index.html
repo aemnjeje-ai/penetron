@@ -749,7 +749,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 68</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 69</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -2258,7 +2258,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
       <div class="field"><label>العميل</label><input type="text" id="ep-client" placeholder="اسم العميل"></div>
       <div class="field"><label>الموقع</label><input type="text" id="ep-loc" placeholder="البيضاء / درنة..."></div>
       <div class="field"><label>نوع العمل</label><input type="text" id="ep-type" placeholder="عزل أسطح / خزانات..."></div>
-      <div class="field"><label>القيمة التقديرية (د.ل)</label><input type="number" id="ep-val" min="0" step="0.01"></div>
+      <div class="field"><label>القيمة التقديرية (د.ل)</label><input type="number" id="ep-val" min="0" step="0.01" oninput="epStmtBox()"><div id="ep-val-stmt" style="font-size:11.5px;line-height:1.9;margin-top:4px"></div></div>
       <div class="field"><label>نوع المشروع</label>
         <select id="ep-kind" onchange="partnerFormChanged()"><option value="عادي">عادي</option><option value="مشاركة">مشاركة مع شريك</option></select>
       </div>
@@ -3399,7 +3399,7 @@ const MERGE_NAMES = { journal:'القيود', weeks:'كشوف الأجور', pro
 const MERGE_FIELDS = { valEst:'قيمة المشروع', status:'الحالة', name:'الاسم', amount:'المبلغ', date:'التاريخ', notes:'ملاحظات', desc:'البيان', workBreakdown:'تفاصيل الأعمال',
   workers:'العمال', price:'السعر', total:'الإجمالي', qty:'الكمية', items:'البنود', client:'العميل', loc:'الموقع', type:'النوع', project:'المشروع', label:'الاسم',
   transferred:'نُقل للمحاسبة', costCounted:'محسوب في التكلفة', debit:'مدين', credit:'دائن', phone:'الهاتف', finalTotal:'الإجمالي النهائي', kind:'نوع المشروع', partnerModel:'نموذج المشاركة', marginPct:'هامش الربح %', partnerName:'اسم الشريك',
-  workItems:'بنود الأعمال', workSteps:'خطوات العمل', materialsDetail:'مواد يدوية', quoteId:'ربط العرض', rejectReason:'سبب الرفض', stmtMaterials:'عرض المواد في المستخلص', clientStmt:'مستخلص العميل',
+  workItems:'بنود الأعمال', workSteps:'خطوات العمل', materialsDetail:'مواد يدوية', quoteId:'ربط العرض', rejectReason:'سبب الرفض', stmtMaterials:'عرض المواد في المستخلص', clientStmt:'مستخلص العميل', valFirst:'التقدير الأصلي',
   unused:'فائض لم يُستهلك', supplierName:'المورد', payment:'الدفع', delivery:'التسليم', exchangeRate:'سعر الدولار', cashOpening:'رصيد الصندوق الافتتاحي' };
 
 function mcanon(v) {
@@ -11384,8 +11384,9 @@ function breakdownTotal(p) {
 }
 // Statement total vs the project value. Returns null when they agree (within 1 LYD of rounding).
 // Profit-split projects are skipped: their valEst is OUR share, not the client's price.
+function statementTotal(p) { return r2c(statementBasis(p) === 'spent' ? stmtSum(statementRows(p)) : breakdownTotal(p)); }
 function statementGap(p) {
-  const total = statementBasis(p) === 'spent' ? stmtSum(statementRows(p)) : breakdownTotal(p), value = +p.valEst || 0;
+  const total = statementTotal(p), value = +p.valEst || 0;
   if (!(total > 0) || !(value > 0) || hasProfitSplit(p) || Math.abs(total - value) <= 1) return null;
   return { total, value, diff: total - value };
 }
@@ -11703,7 +11704,8 @@ function printProjectSummary(projectName, withLetterhead=true) {
     <h2>💰 الملخص المالي</h2>
     <table><thead><tr><th>البند</th><th>القيمة (د.ل)</th></tr></thead>
     <tbody>
-      <tr><td>القيمة التقديرية للمشروع</td><td style="font-weight:700">${fmt(p.valEst)}</td></tr>
+      <tr><td>القيمة التقديرية للمشروع</td><td style="font-weight:700">${fmt(p.valEst)}</td></tr>${p.valFirst !== undefined ? `
+      <tr><td>التقدير الأصلي قبل المستخلص</td><td>${fmt(p.valFirst)}</td></tr>` : ''}
       ${projectCostTree(projectName).sections.map(sc => `<tr style="background:#F5F8FC"><td style="font-weight:800">${sc.icon} ${sc.title}</td><td style="font-weight:800">${fmt(sc.total)}</td></tr>`
         + (sc.lines.length > 1 ? sc.lines.map(([l,v]) => `<tr><td style="padding-right:26px;color:#666;font-size:11px">— ${l}</td><td style="color:#666;font-size:11px">${fmt(v)}</td></tr>`).join('') : '')).join('')}
       <tr class="tr"><td>إجمالي التكلفة الفعلية</td><td>${fmt(actualCost)}</td></tr>
@@ -12251,7 +12253,25 @@ function singleWorkLine(existing, qty, price, fallbackDesc) {
 
 // Area × price per m² — shown under the fields, and offered as the estimated value.
 // The estimate follows automatically only while it is empty or still equal to the last computed total.
-function epMeterCalc() {
+function epMeterCalc() { epMeterBox(); epStmtBox(); }
+// Under the value: take it from the client statement in one press (never by itself), and keep the first estimate for comparison
+let epStmtTaken = null;   // the total that was taken in this edit
+function epStmtBox() {
+  const box = document.getElementById('ep-val-stmt'); if (!box) return;
+  const vIn = document.getElementById('ep-val'), p = db.projects.find(x => x.id === parseInt(document.getElementById('ep-id').value));
+  if (!p || vIn.readOnly || hasProfitSplit(p)) { box.innerHTML = ''; return; }
+  const first = p.valFirst !== undefined ? p.valFirst : (epStmtTaken !== null ? +p.valEst || 0 : null);
+  const orig = first !== null && Math.abs(first - (parseFloat(vIn.value)||0)) > 0.005 ? `<div style="color:var(--text2)">التقدير الأصلي: <bdi>${fmt(first,2)}</bdi> د.ل</div>` : '';
+  if (!p.clientStmt) { box.innerHTML = '<span style="color:var(--text2)">لأخذ القيمة من المستخلص، افتح «مستخلص للعميل» واحفظه أولاً.</span>' + orig; return; }
+  const total = statementTotal(p), same = Math.abs(total - (parseFloat(vIn.value)||0)) < 0.005;
+  box.innerHTML = (!(total > 0) ? '' : same ? '<span style="color:var(--green);font-weight:700">✔ مطابقة لإجمالي المستخلص</span>'
+    : `إجمالي المستخلص: <b><bdi>${fmt(total,2)}</bdi> د.ل</b> <button type="button" class="btn btn-sm btn-gold" onclick="epTakeStatement()">خذ القيمة من المستخلص</button>`) + orig;
+}
+function epTakeStatement() {
+  const p = db.projects.find(x => x.id === parseInt(document.getElementById('ep-id').value)); if (!p) return;
+  epStmtTaken = statementTotal(p); document.getElementById('ep-val').value = epStmtTaken; epMeterCalc();
+}
+function epMeterBox() {
   const box = document.getElementById('ep-mtotal'); if (!box) return;
   const byM = document.getElementById('ep-pricing').value === 'بالمتر';
   const q = parseFloat(document.getElementById('ep-mqty').value) || 0, pr = parseFloat(document.getElementById('ep-mprice').value) || 0;
@@ -12276,7 +12296,7 @@ function openEditProject(id) {
   document.getElementById('ep-client').value = p.client || '';
   document.getElementById('ep-loc').value = p.loc || '';
   document.getElementById('ep-type').value = p.type || '';
-  document.getElementById('ep-val').value = p.valEst || 0;
+  document.getElementById('ep-val').value = p.valEst || 0; epStmtTaken = null;
   document.getElementById('ep-kind').value = p.kind || 'عادي';
   document.getElementById('ep-pmodel').value = p.partnerModel === 'costplus' ? 'costplus' : 'materials';
   document.getElementById('ep-margin').value = (p.marginPct !== undefined && p.marginPct !== null) ? p.marginPct : '';
@@ -12343,7 +12363,9 @@ function saveProjectEdit() {
   p.client = document.getElementById('ep-client').value.trim();
   p.loc = document.getElementById('ep-loc').value.trim();
   p.type = document.getElementById('ep-type').value.trim();
-  p.valEst = parseFloat(document.getElementById('ep-val').value)||0;
+  const newVal = parseFloat(document.getElementById('ep-val').value)||0;
+  if (epStmtTaken !== null && Math.abs(newVal - epStmtTaken) < 0.005 && p.valFirst === undefined && (+p.valEst||0) > 0 && Math.abs(p.valEst - newVal) > 0.005) p.valFirst = p.valEst;
+  p.valEst = newVal;
   p.kind = document.getElementById('ep-kind').value;
   if (p.kind === 'مشاركة') {
     p.partnerModel = document.getElementById('ep-pmodel').value === 'costplus' ? 'costplus' : 'materials';
