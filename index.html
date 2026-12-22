@@ -2973,6 +2973,14 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
   </div>
 </div>
 
+<!-- Client statement editor -->
+<div class="modal-overlay" id="modal-client-stmt">
+  <div class="modal" style="max-width:860px">
+    <div class="modal-header"><h3 id="st-title">إعداد المستخلص</h3><button class="modal-close" onclick="closeModal('modal-client-stmt')"><svg class="ic"><use href="#i-x"/></svg> </button></div>
+    <div id="st-content"></div>
+  </div>
+</div>
+
 <!-- Project Materials Ledger Modal -->
 <div class="modal-overlay" id="modal-project-materials">
   <div class="modal" style="max-width:820px">
@@ -3391,7 +3399,7 @@ const MERGE_NAMES = { journal:'القيود', weeks:'كشوف الأجور', pro
 const MERGE_FIELDS = { valEst:'قيمة المشروع', status:'الحالة', name:'الاسم', amount:'المبلغ', date:'التاريخ', notes:'ملاحظات', desc:'البيان', workBreakdown:'تفاصيل الأعمال',
   workers:'العمال', price:'السعر', total:'الإجمالي', qty:'الكمية', items:'البنود', client:'العميل', loc:'الموقع', type:'النوع', project:'المشروع', label:'الاسم',
   transferred:'نُقل للمحاسبة', costCounted:'محسوب في التكلفة', debit:'مدين', credit:'دائن', phone:'الهاتف', finalTotal:'الإجمالي النهائي', kind:'نوع المشروع', partnerModel:'نموذج المشاركة', marginPct:'هامش الربح %', partnerName:'اسم الشريك',
-  workItems:'بنود الأعمال', workSteps:'خطوات العمل', materialsDetail:'مواد يدوية', quoteId:'ربط العرض', rejectReason:'سبب الرفض', stmtMaterials:'عرض المواد في المستخلص',
+  workItems:'بنود الأعمال', workSteps:'خطوات العمل', materialsDetail:'مواد يدوية', quoteId:'ربط العرض', rejectReason:'سبب الرفض', stmtMaterials:'عرض المواد في المستخلص', clientStmt:'مستخلص العميل',
   unused:'فائض لم يُستهلك', supplierName:'المورد', payment:'الدفع', delivery:'التسليم', exchangeRate:'سعر الدولار', cashOpening:'رصيد الصندوق الافتتاحي' };
 
 function mcanon(v) {
@@ -10134,12 +10142,9 @@ function collectIntegrityFindings() {
   { const b = calcBalanceSheetData(); if (!near(b.assetsTotal - b.liabilitiesTotal, b.equity, 1) || !near(b.cashBalance, calcCashBalance(), 1)) add('خطير','الميزانية','الميزانية لا تتوازن مع الصندوق'); }
   // 14) Client statement ↔ project card
   db.projects.forEach(p => {
-    const wb = p.workBreakdown; if (!wb) return;
-    const work = wb.pricingMethod==='مقطوعية' ? (wb.workTotal||0) : ((wb.workItems&&wb.workItems.length) ? wb.workItems.reduce((s,w)=>s+(w.qty||0)*(w.price||0),0) : (wb.meterQty||0)*(wb.meterPrice||0));
-    const mats = (wb.items||[]).reduce((s,i)=>s+(i.qty||0)*(i.price||0),0);
-    const contract = (work+mats)*(1-(wb.discount||0)/100);
-    if (contract>0 && p.valEst>0 && Math.abs(contract-p.valEst) > 1)
-      add('تنبيه','المستخلص',`${p.name}: قيمة المستخلص ${fmt(contract,2)} ≠ قيمة المشروع ${fmt(p.valEst,2)} (فرق ${fmt(contract-p.valEst,2)} يظهر للعميل كمتبقٍ)`,'وحّد القيمتين من ✏️ تعديل المشروع');
+    const gap = statementGap(p);
+    if (gap) { const contract = gap.total;
+      add('تنبيه','المستخلص',`${p.name}: قيمة المستخلص ${fmt(contract,2)} ≠ قيمة المشروع ${fmt(p.valEst,2)} (فرق ${fmt(contract-p.valEst,2)} يظهر للعميل كمتبقٍ)`,'وحّد القيمتين من ✏️ تعديل المشروع'); }
   });
   return F;
 }
@@ -11369,9 +11374,168 @@ function setStmtMaterials(id, val) {
   save();
 }
 
+// What the client statement adds up to: work lines + materials − discount (0 = no breakdown, the statement then uses valEst)
+function breakdownTotal(p) {
+  const wb = p.workBreakdown; if (!wb) return 0;
+  const work = wb.pricingMethod === 'مقطوعية' ? (wb.workTotal||0)
+    : ((wb.workItems && wb.workItems.length) ? wb.workItems.reduce((s,w)=>s+(w.qty||0)*(w.price||0),0) : (wb.meterQty||0)*(wb.meterPrice||0));
+  const mats = (wb.items||[]).reduce((s,i)=>s+(i.qty||0)*(i.price||0),0);
+  return (work + mats) * (1 - (wb.discount||0)/100);
+}
+// Statement total vs the project value. Returns null when they agree (within 1 LYD of rounding).
+// Profit-split projects are skipped: their valEst is OUR share, not the client's price.
+function statementGap(p) {
+  const total = statementBasis(p) === 'spent' ? stmtSum(statementRows(p)) : breakdownTotal(p), value = +p.valEst || 0;
+  if (!(total > 0) || !(value > 0) || hasProfitSplit(p) || Math.abs(total - value) <= 1) return null;
+  return { total, value, diff: total - value };
+}
+
+// ═══ إعداد المستخلص: يبدأ من المصروف الفعلي، ثم تُعدَّل القيم للعميل دون أن تتغيّر التكلفة المسجَّلة ═══
+// p.clientStmt = { basis:'spent'|'agreed', pct, edits:{ key:{on,desc,qty,price,base} }, extra:[{desc,qty,unit,price}] }
+// Only what the user changed is stored, so later spending keeps flowing into the untouched lines, with the same profit %.
+function statementBasis(p) {
+  if (p.clientStmt && p.clientStmt.basis) return p.clientStmt.basis;
+  if (hasProfitSplit(p)) return 'agreed';                       // the partner supplies the materials; our cost is not the client's price
+  if (isCostPlus(p)) return 'spent';
+  // Not chosen yet. A real price agreement (lump sum, metres × price, or lines that add up to the value) → agreed.
+  const wb = p.workBreakdown || {}, total = breakdownTotal(p), value = +p.valEst || 0;
+  const metres = (wb.workItems && wb.workItems.length) ? wb.workItems.reduce((t,w)=>t+(+w.qty||0),0) : (+wb.meterQty||0);
+  const priced = total > 0 ? (wb.pricingMethod === 'مقطوعية' || metres > 1 || Math.abs(total - value) <= 1) : value > 0;
+  return !priced && statementSpentRows(p).some(x => x.cost > 0) ? 'spent' : 'agreed';
+}
+// Profit % on top of cost: the saved one, else the partner agreement's margin, else the company's usual 30%
+const STMT_PCT = 30;
+function statementPct(p) {
+  const st = p.clientStmt || {};
+  if (st.pct !== undefined && st.pct !== null) return +st.pct || 0;
+  return isCostPlus(p) && p.marginPct !== undefined && p.marginPct !== null ? (+p.marginPct || 0) : STMT_PCT;
+}
+// What was really spent on the project, one line per labour / item / expense account, at cost
+function statementSpentRows(p) {
+  const rows = [], js = calcProjectJournalSplit(p.name);
+  const lump = (key, group, desc, cost) => { if (Math.abs(cost) > 0.005) rows.push({ key, group, desc, unit:'', qty:1, price:r2c(cost), cost, on:true }); };
+  lump('labour', 'labour', 'اليد العاملة', calcProjectWagesCost(p.name) + js.wages);
+  const by = {};
+  collectProjectMaterials(p.name).rows.forEach(m => {
+    if (m.adj && Math.abs(m.amount||0) < 0.005) return;          // information only (order returned in full)
+    const name = String(m.item||'—').replace(/^↩ فائض لم يُستهلك \(بقي بالمخزون\): /, '').replace(/ \(أُرجع [^)]*\)$/, '');
+    const key = 'm:' + name.toUpperCase().replace(/\s+/g,' ').trim() + (m.noDetail || m.adj ? '|' + m.src : '');
+    const g = by[key] = by[key] || { key, group:'materials', desc:name, unit:'', qty:0, cost:0 };
+    g.qty += (+m.qty||0); g.cost += (+m.amount||0); g.unit = g.unit || m.unit || '';
+  });
+  Object.values(by).forEach(g => {
+    g.qty = Math.round(g.qty * 1000) / 1000;
+    if (g.qty <= 0) { if (Math.abs(g.cost) < 0.005) return; g.qty = 1; }
+    g.price = r2c(g.cost / g.qty); g.on = Math.abs(g.cost) > 0.005; rows.push(g);
+  });
+  calcProjectCostBreakdown(p.name).filter(([a]) => classifyCostAccount(a) === 'other').forEach(([a, v]) => lump('o:' + a, 'other', a.replace(/^مصاريف\s+/, ''), v));
+  lump('opening', 'other', 'أعمال سابقة', calcProjectOpeningCost(p.name));
+  return rows;
+}
+// The spent rows with the user's saved changes on top, plus the lines added by hand
+function statementRows(p) {
+  const st = p.clientStmt || {}, ed = st.edits || {}, pct = statementPct(p);
+  return statementSpentRows(p).map(raw => {
+    const x = { ...raw, price:r2c(raw.price * (1 + pct/100)) }, e = ed[x.key]; if (!e) return { ...x, raw, def:x };
+    const m = { ...x, raw, def:x }; ['on','desc','qty','price'].forEach(k => { if (e[k] !== undefined) m[k] = e[k]; });
+    m.base = e.base; if ((e.qty !== undefined || e.price !== undefined) && e.base !== undefined && Math.abs(e.base - x.cost) > 0.5) m.stale = e.base;
+    return m;
+  }).concat((st.extra||[]).map(x => ({ group:'extra', on:true, cost:0, unit:'', ...x })));
+}
+const stmtLine = x => r2c((+x.qty||0) * (+x.price||0));
+const stmtSum = rows => r2c(rows.filter(x => x.on).reduce((t,x) => t + stmtLine(x), 0));
+
+let stmtEd = null;   // { id, withLetterhead, basis, pct, rows }
+function openStatementEditor(projectName, withLetterhead=true) {
+  const p = db.projects.find(pr=>pr.name===projectName); if (!p) return;
+  stmtEd = { id:p.id, withLetterhead, basis:statementBasis(p), pct:statementPct(p), rows:statementRows(p) };
+  document.getElementById('st-title').textContent = 'إعداد المستخلص — ' + p.name;
+  renderStatementEditor(); openModal('modal-client-stmt');
+}
+function renderStatementEditor() {
+  const p = stmtEd && db.projects.find(x=>x.id===stmtEd.id); if (!p) return;
+  const spent = stmtEd.basis === 'spent';
+  const tab = (b, t) => `<button type="button" class="btn btn-sm ${stmtEd.basis===b?'btn-navy':''}" onclick="stmtEd.basis='${b}';renderStatementEditor()">${t}</button>`;
+  const names = { labour:'👷 اليد العاملة', materials:'📦 المواد', other:'📝 مصاريف أخرى', extra:'➕ بنود مضافة' };
+  let last = '';
+  const inp = (i, k, v, w, type) => `<input ${type==='text'?'type="text"':'type="number" min="0" step="any" dir="ltr"'} value="${esc(v)}" aria-label="${k}" id="st-${k}-${i}" oninput="stmtEdit(${i},'${k}',this.value)" style="width:${w};padding:5px 7px;border:1px solid var(--gray2);border-radius:7px;font-family:'Cairo',sans-serif;font-size:12px">`;
+  const table = !stmtEd.rows.length ? '<p style="text-align:center;color:var(--text2);padding:16px">لا يوجد مصروف مسجّل على هذا المشروع. أضف البنود يدوياً.</p>'
+    : `<div class="tw"><table><thead><tr><th></th><th>البند (كما يراه العميل)</th><th>الكمية</th><th>السعر</th><th>القيمة للعميل</th><th>تكلفتنا</th></tr></thead><tbody>${stmtEd.rows.map((x,i) => {
+        const head = x.group !== last ? `<tr><td colspan="6" style="background:var(--gray);font-weight:800;color:var(--navy)">${names[x.group]}</td></tr>` : ''; last = x.group;
+        return head + `<tr>
+          <td>${x.group==='extra' ? `<button type="button" class="btn btn-sm" title="حذف البند" onclick="stmtEd.rows.splice(${i},1);renderStatementEditor()">✕</button>` : `<input type="checkbox" ${x.on?'checked':''} aria-label="إظهار البند في المستخلص" onchange="stmtEdit(${i},'on',this.checked)">`}</td>
+          <td>${inp(i,'desc',x.desc,'100%','text')}${x.stale!==undefined?`<div style="font-size:10px;color:var(--red);font-weight:700">تغيّر المصروف بعد تعديلك: كان ${fmt(x.stale,2)} وصار ${fmt(x.cost,2)}</div>`:''}</td>
+          <td style="white-space:nowrap">${inp(i,'qty',x.qty,'70px')} <span style="font-size:10px;color:var(--text2)">${esc(x.unit||'')}</span></td>
+          <td>${inp(i,'price',x.price,'95px')}</td>
+          <td id="st-line-${i}" style="font-weight:800;white-space:nowrap"></td>
+          <td style="color:var(--text2);white-space:nowrap">${x.group==='extra'?'—':fmt(x.cost,2)}</td></tr>`; }).join('')}</tbody></table></div>`;
+  document.getElementById('st-content').innerHTML = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${tab('spent','تكلفة + ربح (من المصروف الفعلي)')}${tab('agreed','سعر متفق عليه (متر أو مقطوعية)')}</div>
+    <div id="st-totals"></div>
+    ${spent ? table + `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+        <button type="button" class="btn btn-teal btn-sm" onclick="stmtEd.rows.push({group:'extra',on:true,cost:0,desc:'',unit:'',qty:1,price:0});renderStatementEditor()">➕ إضافة بند</button>
+        <span style="font-size:12px"><b>نسبة الربح فوق التكلفة</b></span>
+        <input type="number" id="st-pct" min="0" step="any" dir="ltr" value="${stmtEd.pct}" aria-label="نسبة الربح" oninput="stmtSetPct(this.value)" style="width:70px;padding:5px 7px;border:1px solid var(--gray2);border-radius:7px"> %
+        <button type="button" class="btn btn-sm" onclick="stmtResetAll()">إلغاء التعديلات اليدوية</button></div>
+      <div style="font-size:11px;color:var(--text2);margin-top:8px">النسبة تسري على كل البنود، إلا السعر الذي تكتبه بيدك. التعديل هنا يخص ورقة العميل فقط، ولا يغيّر التكلفة المسجّلة ولا المخزون. عمود «تكلفتنا» لا يُطبع.</div>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <button type="button" class="btn btn-navy" onclick="saveStatement(true)"><svg class="ic"><use href="#i-printer"/></svg> حفظ وطباعة</button>
+      <button type="button" class="btn btn-green" onclick="saveStatement(false)">حفظ فقط</button></div>`;
+  stmtTotals();
+}
+function stmtEdit(i, k, v) {
+  const x = stmtEd.rows[i]; if (!x) return;
+  x[k] = (k === 'qty' || k === 'price') ? (parseFloat(v) || 0) : v;
+  if (k !== 'desc') { delete x.stale; x.base = x.cost; }
+  stmtTotals();
+}
+// The % drives every line except the prices typed by hand
+function stmtSetPct(v) {
+  const pct = stmtEd.pct = parseFloat(v) || 0;
+  stmtEd.rows.forEach((x,i) => { if (!x.def) return;
+    const byHand = x.price !== x.def.price;
+    x.def = { ...x.raw, price:r2c(x.raw.price * (1 + pct/100)) };
+    if (!byHand) { x.price = x.def.price; const el = document.getElementById('st-price-'+i); if (el) el.value = x.price; } });
+  stmtTotals();
+}
+function stmtResetAll() {
+  if (!confirm('إلغاء كل تعديلاتك اليدوية والبنود المضافة؟ تبقى نسبة الربح كما هي.')) return;
+  stmtEd.rows = stmtEd.rows.filter(x => x.def).map(x => ({ ...x.def, raw:x.raw, def:x.def })); renderStatementEditor();
+}
+function stmtTotals() {
+  const p = db.projects.find(x=>x.id===stmtEd.id); if (!p) return;
+  const spent = stmtEd.basis === 'spent', rows = stmtEd.rows;
+  if (spent) rows.forEach((x,i) => { const el = document.getElementById('st-line-'+i); if (el) { el.textContent = x.on ? fmt(stmtLine(x),2) : '—'; } });
+  const cost = rows.reduce((t,x)=>t+(x.cost||0),0), split = hasProfitSplit(p), value = split ? 0 : (+p.valEst||0);
+  const total = spent ? stmtSum(rows) : (breakdownTotal(p) || +p.valEst || 0);
+  const box = (t, v, c) => `<div style="background:var(--gray);border-radius:10px;padding:9px;text-align:center"><div style="font-size:10px;color:var(--text2);font-weight:700">${t}</div><div style="font-size:15px;font-weight:900;color:${c}">${v}</div></div>`;
+  const warn = [], add = (cls, t) => warn.push(`<div class="alert ${cls}"><span>${t}</span></div>`);
+  if (value > 0 && Math.abs(total - value) > 1) add('al-warning', `إجمالي المستخلص ${total < value ? 'أقل' : 'أعلى'} من قيمة المشروع المسجّلة بـ ${fmt(Math.abs(total-value),2)} د.ل. راجع الاتفاق مع العميل قبل الإرسال.`);
+  if (!split && cost > 0 && total < cost - 1) add('al-danger', `إجمالي المستخلص أقل من تكلفتنا بـ ${fmt(cost-total,2)} د.ل.`);
+  if (spent) { const n = rows.filter(x => x.on && x.cost > 0 && Math.abs(stmtLine(x) - x.cost) < 0.05).length;
+    if (n) add('al-info', `${n} بند ما زال بسعر التكلفة، وسيرى العميل تكلفتنا كما هي إن لم تعدّله.`); }
+  document.getElementById('st-totals').innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:12px">
+    ${box('إجمالي المستخلص', fmt(total,2), 'var(--navy)')}${box('تكلفتنا الفعلية', fmt(cost,2), 'var(--text)')}${split?'':box('الفرق عن التكلفة', fmt(total-cost,2), total-cost>=0?'var(--green)':'var(--red)')}${value>0?box('قيمة المشروع', fmt(value,2), 'var(--text)'):''}</div>` + warn.join('');
+}
+function saveStatement(andPrint) {
+  const p = db.projects.find(x=>x.id===stmtEd.id); if (!p) return;
+  const edits = {}, extra = [];
+  stmtEd.rows.forEach(x => {
+    if (!x.def) { if (String(x.desc||'').trim() || stmtLine(x)) extra.push({ desc:String(x.desc||'').trim() || 'بند إضافي', unit:x.unit||'', qty:x.qty, price:x.price }); return; }
+    const e = {}; ['on','desc','qty','price'].forEach(k => { if (x[k] !== x.def[k]) e[k] = x[k]; });
+    if (Object.keys(e).length) edits[x.key] = { ...e, base: x.base !== undefined ? x.base : x.cost };
+  });
+  p.clientStmt = { basis:stmtEd.basis, pct:stmtEd.pct, edits, extra };
+  const lh = stmtEd.withLetterhead;
+  logActivity('إعداد مستخلص العميل', `${p.name} — ${stmtEd.basis==='spent' ? fmt(stmtSum(statementRows(p)),2)+' د.ل من المصروف' : 'حسب العرض'}`);
+  save(); closeModal('modal-client-stmt'); refreshAll();
+  if (andPrint) printClientStatement(p.name, lh); else showToast('✅ حُفظ المستخلص', 'ok');
+}
+
 function printClientStatement(projectName, withLetterhead=true) {
   const p = db.projects.find(pr=>pr.name===projectName);
   if (!p) return;
+  const spentRows = statementBasis(p) === 'spent' ? statementRows(p).filter(x => x.on) : null;
 
   const payments = db.projectPayments.filter(x=>x.projectName===projectName)
                       .sort((a,b)=>(a.date||'').localeCompare(b.date||''));
@@ -11382,18 +11546,7 @@ function printClientStatement(projectName, withLetterhead=true) {
 
   // Derive the agreed value from the saved work breakdown; valEst is only a fallback
   const _wb = p.workBreakdown || null;
-  let contractValue = 0;
-  if (_wb) {
-    const work = (_wb.pricingMethod === 'مقطوعية')
-      ? (_wb.workTotal || 0)
-      : ((_wb.workItems && _wb.workItems.length)
-          ? _wb.workItems.reduce((s,w)=>s+(w.qty||0)*(w.price||0),0)
-          : (_wb.meterQty || 0) * (_wb.meterPrice || 0));
-    const mats = (_wb.items || []).reduce((s,i)=>s + (i.qty||0)*(i.price||0), 0);
-    const gross = work + mats;
-    contractValue = gross * (1 - (_wb.discount || 0)/100);
-  }
-  if (!contractValue) contractValue = p.valEst || 0;
+  const contractValue = spentRows ? stmtSum(spentRows) : (breakdownTotal(p) || p.valEst || 0);
 
   const remaining = contractValue - totalPaid;
 
@@ -11410,7 +11563,19 @@ function printClientStatement(projectName, withLetterhead=true) {
     } : null;
   })();
 
-  const workRows = wb
+  // Lines built from the spending: same «المواد» display choice (prices / quantities only / one line) as the agreed-price statement
+  const spentHtml = () => {
+    const sm = p.stmtMaterials || 'prices';
+    const qty = x => `<bdi>${(+x.qty||0).toLocaleString('ar-LY',{maximumFractionDigits:3})}</bdi> ${esc(x.unit||'')}`;
+    const line = x => `<tr><td><b>${esc(x.desc)}</b></td><td>${x.qty === 1 && !x.unit ? '' : `${qty(x)} × ${fmt(x.price,2)} د.ل`}</td><td><b>${fmt(stmtLine(x),2)} د.ل</b></td></tr>`;
+    const mats = spentRows.filter(x => x.group === 'materials'), mt = stmtSum(mats);
+    const matHtml = !mats.length ? '' : sm === 'hide' ? `<tr><td colspan="2"><b>المواد والتوريد</b></td><td><b>${fmt(mt,2)} د.ل</b></td></tr>`
+      : `<tr><td colspan="3" style="background:#f4f5f8;font-weight:700">المواد المستعملة</td></tr>` + (sm === 'qty'
+        ? mats.map(x => `<tr><td>${esc(x.desc)}</td><td>${qty(x)}</td><td></td></tr>`).join('') + `<tr><td colspan="2" style="font-weight:700">إجمالي قيمة المواد</td><td style="font-weight:700">${fmt(mt,2)} د.ل</td></tr>`
+        : mats.map(line).join(''));
+    return spentRows.filter(x => x.group === 'labour').map(line).join('') + matHtml + spentRows.filter(x => x.group === 'other' || x.group === 'extra').map(line).join('');
+  };
+  const workRows = spentRows ? spentHtml() : wb
     ? (wb.pricingMethod === 'مقطوعية'
         ? `<tr><td><b>${p.type || 'أعمال العزل'}</b>${wb.lumpDesc?`<div style="font-size:11px;color:#666;white-space:pre-line;margin-top:4px">${wb.lumpDesc}</div>`:''}${wb.meterQty?`<div style="font-size:11px;color:#666">${fmt(wb.meterQty,2)} م²</div>`:''}</td><td>مقطوعية</td><td><b>${fmt(wb.workTotal || contractValue, 2)} د.ل</b></td></tr>`
         : ((wb.workItems && wb.workItems.length)
@@ -12471,7 +12636,7 @@ function renderProjectsList() {
         <button class="btn btn-green btn-sm" onclick="openProjectPaymentModal('${escJs(p.name)}')"><svg class="ic"><use href="#i-wallet"/></svg> تسجيل دفعة</button>
         <button class="btn btn-blue btn-sm" onclick="showProjectPayments('${escJs(p.name)}')"><svg class="ic"><use href="#i-clipboard"/></svg> سجل الدفعات</button>
         <button class="btn btn-orange btn-sm" onclick="showProjectMaterials('${escJs(p.name)}')" title="كل المواد التي وصلت للمشروع: الصنف والكمية والتاريخ والقيمة"><svg class="ic"><use href="#i-package"/></svg> المواد المصروفة</button>
-        <button class="btn btn-navy btn-sm" onclick="printClientStatement('${escJs(p.name)}',true)" title="للعميل — بلا تكاليف أو أرباح"><svg class="ic"><use href="#i-receipt"/></svg> مستخلص للعميل</button>
+        <button class="btn btn-navy btn-sm" onclick="openStatementEditor('${escJs(p.name)}',true)" title="للعميل — بلا تكاليف أو أرباح"><svg class="ic"><use href="#i-receipt"/></svg> مستخلص للعميل</button>
         <select onchange="setStmtMaterials(${p.id},this.value)" title="كيف تظهر المواد في مستخلص العميل" style="border:1px solid var(--gray2);border-radius:7px;padding:3px 6px;font-size:11px;font-family:'Cairo',sans-serif">
           <option value="prices" ${(!p.stmtMaterials||p.stmtMaterials==='prices')?'selected':''}>المواد: بالأسعار</option>
           <option value="qty" ${p.stmtMaterials==='qty'?'selected':''}>المواد: كميات فقط</option>
@@ -12481,7 +12646,7 @@ function renderProjectsList() {
         ${mobOn() ? `<button class="btn btn-sm" onclick="mobMapOpen('${escJs(p.name)}')" title="موقع المشروع لحضور العمال بالموبايل — من الخريطة أو من موقعك الحالي">📍 موقع الحضور</button>` : ''}
         <button class="btn btn-sm" onclick="openHandover(${p.id})" title="الأعمال المنجزة + اختبار الغمر + الضمان — يُسلَّم للعميل" style="background:#EEF6EE;color:#1B6B3A;border:1px solid #BFDFC6">🛡️ شهادة إنجاز وضمان${p.handover && p.handover.saved ? ' ✔' : ''}</button>
         <button class="btn btn-gold btn-sm" onclick="printProjectSummary('${escJs(p.name)}',true)" title="داخلي — يحتوي التكاليف والهوامش"><svg class="ic"><use href="#i-lock"/></svg> ملخص داخلي</button>
-        <button class="btn btn-teal btn-sm" onclick="printClientStatement('${escJs(p.name)}',false)" title="مستخلص العميل على ورق رسمي"><svg class="ic"><use href="#i-file"/></svg> ورقة رسمية</button>
+        <button class="btn btn-teal btn-sm" onclick="openStatementEditor('${escJs(p.name)}',false)" title="مستخلص العميل على ورق رسمي"><svg class="ic"><use href="#i-file"/></svg> ورقة رسمية</button>
       </div>
       </div>
     </div>`;
