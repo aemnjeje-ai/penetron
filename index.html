@@ -2296,10 +2296,11 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="font-weight:800;color:var(--navy);font-size:13px;margin-bottom:8px">📐 تفاصيل الأعمال <span style="font-size:11px;font-weight:400;color:var(--text2)">(تظهر في مستخلص العميل)</span></div>
     <div class="fg fg3">
       <div class="field"><label>طريقة التسعير</label>
-        <select id="ep-pricing" onchange="epMeterCalc()"><option value="بالمتر">بالمتر</option><option value="مقطوعية">مقطوعية</option></select>
+        <select id="ep-pricing" onchange="epMeterCalc()"><option value="بالمتر">بالمتر</option><option value="مقطوعية">مقطوعية</option><option value="costplus" id="ep-pricing-cp">تكلفة + ربح</option></select>
       </div>
-      <div class="field"><label>عدد الأمتار (م²)</label><input type="number" id="ep-mqty" min="0" step="0.01" oninput="epMeterCalc();if(isPartnerEdit())splitPreview()"></div>
-      <div class="field"><label>سعر المتر (د.ل)</label><input type="number" id="ep-mprice" min="0" step="0.01" oninput="epMeterCalc();if(isPartnerEdit())splitPreview()"></div>
+      <div class="field" id="ep-pct-box" style="display:none"><label>نسبة الربح فوق التكلفة (%)</label><input type="number" id="ep-pct" min="0" step="any" oninput="epStmtBox()"></div>
+      <div class="field ep-metre"><label>عدد الأمتار (م²)</label><input type="number" id="ep-mqty" min="0" step="0.01" oninput="epMeterCalc();if(isPartnerEdit())splitPreview()"></div>
+      <div class="field ep-metre"><label>سعر المتر (د.ل)</label><input type="number" id="ep-mprice" min="0" step="0.01" oninput="epMeterCalc();if(isPartnerEdit())splitPreview()"></div>
     </div>
     <div id="ep-mtotal" class="ep-mtotal" style="display:none"></div>
     <div class="fg fg2" style="margin-top:12px">
@@ -11993,7 +11994,7 @@ function partnerFormChanged() {
   const lbl = document.getElementById('ep-advance-label'); if (lbl) lbl.textContent = kind === 'مشاركة' ? (cp ? 'مستلم من الشريك (د.ل)' : 'مستلم من الشركة الأم (د.ل)') : 'مستلم من الشركة الأم (د.ل)';
   const imp = document.getElementById('ep-mat-import'); if (imp) imp.textContent = cp ? '📥 جلب من سجل المواد (بالكمية والسعر)' : '📥 جلب من دفتر اليومية';
   const ml = document.getElementById('ep-mat-title-note'); if (ml) ml.textContent = cp ? '(كل المواد التي وردناها — بالكمية والسعر)' : '(مشتراة نقداً أو مصروفة من المخزون)';
-  renderCostRows('mat'); costplusPreview();
+  renderCostRows('mat'); costplusPreview(); epMeterCalc();
 }
 function costplusPreview() {
   const box = document.getElementById('ep-costplus-preview'); if (!box) return;
@@ -12243,7 +12244,7 @@ function toggleLump(num, on) {
   lumpSel = on ? [...new Set([...lumpSel, num])] : lumpSel.filter(n=>n!==num);
   renderLumpBox(); updateLabourTotal();
 }
-let epLoaded = { method:'بالمتر', mq:0, mp:0 };
+let epLoaded = { method:'بالمتر', mq:0, mp:0, choice:'بالمتر', pct:0 };
 // The simple "metres × price" boxes stand for ONE work line. Rebuild that line from the existing one so its
 // description and unit survive — it used to be overwritten with the project type («سنفرة وعزل السطح» → «عزل سطح»).
 function singleWorkLine(existing, qty, price, fallbackDesc) {
@@ -12253,7 +12254,24 @@ function singleWorkLine(existing, qty, price, fallbackDesc) {
 
 // Area × price per m² — shown under the fields, and offered as the estimated value.
 // The estimate follows automatically only while it is empty or still equal to the last computed total.
-function epMeterCalc() { epMeterBox(); epStmtBox(); }
+function epMeterCalc() {
+  // «تكلفة + ربح» is the same choice as on the client statement screen (clientStmt.basis), so the two can never disagree.
+  // Partner projects have their own model and margin fields, so the choice is not offered there.
+  const sel = document.getElementById('ep-pricing'), partner = document.getElementById('ep-kind').value === 'مشاركة';
+  const opt = document.getElementById('ep-pricing-cp'); opt.hidden = opt.disabled = partner;
+  if (partner && sel.value !== 'بالمتر' && sel.value !== 'مقطوعية') sel.value = epLoaded.method;
+  const cp = sel.value === 'costplus';
+  document.getElementById('ep-pct-box').style.display = cp ? '' : 'none';
+  document.querySelectorAll('.ep-metre').forEach(x => { x.style.display = cp ? 'none' : ''; });
+  epMeterBox(); epStmtBox();
+}
+// The statement settings this form would save: changed only when the pricing choice or the % was changed here
+function epFormStmt(p) {
+  const v = document.getElementById('ep-pricing').value, cp = v === 'costplus', was = epLoaded.choice === 'costplus';
+  const raw = document.getElementById('ep-pct').value, pct = raw === '' ? epLoaded.pct : (parseFloat(raw) || 0);
+  if (document.getElementById('ep-kind').value === 'مشاركة' || (cp === was && (!cp || pct === epLoaded.pct))) return p.clientStmt;
+  return { edits:{}, extra:[], ...(p.clientStmt || {}), basis: cp ? 'spent' : 'agreed', pct };
+}
 // Under the value: take it from the client statement in one press (never by itself), and keep the first estimate for comparison
 let epStmtTaken = null;   // the total that was taken in this edit
 function epStmtBox() {
@@ -12262,14 +12280,16 @@ function epStmtBox() {
   if (!p || vIn.readOnly || hasProfitSplit(p)) { box.innerHTML = ''; return; }
   const first = p.valFirst !== undefined ? p.valFirst : (epStmtTaken !== null ? +p.valEst || 0 : null);
   const orig = first !== null && Math.abs(first - (parseFloat(vIn.value)||0)) > 0.005 ? `<div style="color:var(--text2)">التقدير الأصلي: <bdi>${fmt(first,2)}</bdi> د.ل</div>` : '';
-  if (!p.clientStmt) { box.innerHTML = '<span style="color:var(--text2)">لأخذ القيمة من المستخلص، افتح «مستخلص للعميل» واحفظه أولاً.</span>' + orig; return; }
-  const total = statementTotal(p), same = Math.abs(total - (parseFloat(vIn.value)||0)) < 0.005;
+  const cp = document.getElementById('ep-pricing').value === 'costplus';
+  if (!cp && (!p.clientStmt || epLoaded.choice === 'costplus')) { box.innerHTML = orig; return; }     // agreed price: this value IS the agreement
+  const total = epStmtTotal(p), same = Math.abs(total - (parseFloat(vIn.value)||0)) < 0.005;
   box.innerHTML = (!(total > 0) ? '' : same ? '<span style="color:var(--green);font-weight:700">✔ مطابقة لإجمالي المستخلص</span>'
     : `إجمالي المستخلص: <b><bdi>${fmt(total,2)}</bdi> د.ل</b> <button type="button" class="btn btn-sm btn-gold" onclick="epTakeStatement()">خذ القيمة من المستخلص</button>`) + orig;
 }
+function epStmtTotal(p) { const st = epFormStmt(p); return statementTotal(st ? { ...p, clientStmt:st } : p); }
 function epTakeStatement() {
   const p = db.projects.find(x => x.id === parseInt(document.getElementById('ep-id').value)); if (!p) return;
-  epStmtTaken = statementTotal(p); document.getElementById('ep-val').value = epStmtTaken; epMeterCalc();
+  epStmtTaken = epStmtTotal(p); document.getElementById('ep-val').value = epStmtTaken; epMeterCalc();
 }
 function epMeterBox() {
   const box = document.getElementById('ep-mtotal'); if (!box) return;
@@ -12307,14 +12327,16 @@ function openEditProject(id) {
   document.getElementById('ep-status').value = p.status || '🔄 جاري';
   document.getElementById('ep-opening').value = p.openingCost || 0;
   const wb = p.workBreakdown || {};
-  document.getElementById('ep-pricing').value = wb.pricingMethod || 'بالمتر';
   // The price may live in the work line (workItems) while meterPrice is 0 — show what the statement actually uses
   const oneLine = (Array.isArray(wb.workItems) && wb.workItems.length === 1) ? wb.workItems[0] : null;
   const shownQty = (wb.meterQty || (oneLine ? oneLine.qty : 0) || 0);
   const shownPrice = (wb.meterPrice || (oneLine ? oneLine.price : 0) || 0);
   document.getElementById('ep-mqty').value = shownQty;
   document.getElementById('ep-mprice').value = shownPrice;
-  epLoaded = { method: wb.pricingMethod || 'بالمتر', mq: shownQty, mp: shownPrice };
+  const choice = p.kind !== 'مشاركة' && statementBasis(p) === 'spent' ? 'costplus' : (wb.pricingMethod || 'بالمتر');
+  document.getElementById('ep-pricing').value = choice;
+  epLoaded = { method: wb.pricingMethod || 'بالمتر', mq: shownQty, mp: shownPrice, choice, pct: statementPct(p) };
+  document.getElementById('ep-pct').value = epLoaded.pct;
   setTimeout(epMeterCalc, 0);
   document.getElementById('ep-workdesc').value = wb.workDesc || '';
   document.getElementById('ep-workdays').value = (p.manualWorkDays!==undefined && p.manualWorkDays!==null) ? p.manualWorkDays : '';
@@ -12402,7 +12424,8 @@ function saveProjectEdit() {
   p.operatingDetail = costRows.oper.filter(r => (r.desc||'').trim() && r.amount>0);
   p.transportDetail = costRows.trans.filter(r => (r.desc||'').trim() && r.amount>0);
 
-  const method = document.getElementById('ep-pricing').value;
+  const choice = document.getElementById('ep-pricing').value, method = choice === 'costplus' ? epLoaded.method : choice;   // the quote's own pricing lines stay as they are
+  const formStmt = epFormStmt(p);
   const mq = parseFloat(document.getElementById('ep-mqty').value)||0;
   const mp = parseFloat(document.getElementById('ep-mprice').value)||0;
   // MERGE into the existing breakdown. It used to be rebuilt from five fields, which silently wiped the work
@@ -12426,6 +12449,8 @@ function saveProjectEdit() {
       p.workBreakdown.subtotal = mq*mp + matsSum;     // was left at the OLD figure (195,000 after the price became 100)
     }
   }
+
+  if (formStmt) p.clientStmt = formStmt;
 
   // The project and its quote are one deal: mirror what changed here onto the quote
   const mirrored = propagateProjectEditToQuote(p, oldShared, (prev && pricingTouched) || (!prev && (mq || mp)) ? { method, mq, mp } : null);
