@@ -583,7 +583,14 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
 .thu-usd-v{font-size:22px;font-weight:800;color:#0F3B72}
 .thu-usd-s{font-size:12px;color:var(--text2);line-height:1.7}
 @media(max-width:700px){.thu-card .tv{font-size:26px}#thu-btn-txt{font-size:12px}}
-#sub-acc-fin{min-width:0;max-width:100%}
+#sub-acc-budget .cb-tbl{width:100%;min-width:0}
+.cb-tbl th,.cb-tbl td{text-align:start;vertical-align:middle}
+.cb-tbl .cb-n{font-weight:700;white-space:nowrap}
+.cb-tbl .cb-src{font-size:11px;color:var(--text2);font-weight:400}
+.cb-tbl .cb-sum td{font-weight:800;background:var(--gray)}
+.cb-tbl input{width:120px;max-width:100%;padding:7px 9px;border:1px solid var(--gray3);border-radius:var(--radius-xs);font:inherit;text-align:start;background:var(--white);color:var(--text)}
+.cb-tbl input:disabled{background:var(--gray)}
+#sub-acc-fin,#sub-acc-budget{min-width:0;max-width:100%}
 #sub-acc-fin .card{min-width:0;max-width:100%;overflow:hidden}
 #fin-trial,#fin-income,#fin-recon{max-width:100%;overflow-x:auto}
 #fin-trial table,#fin-recon table,#fin-income table{width:100%;min-width:0!important;font-size:10.5px}
@@ -749,7 +756,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 66</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 67</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -1900,6 +1907,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <button class="subnav-btn" data-module="acc" onclick="showSubTab('acc','balance',this)"><svg class="ic"><use href="#i-scale"/></svg> الميزانية العمومية</button>
     <button class="subnav-btn" data-module="acc" onclick="showSubTab('acc','fin',this);finRender()"><svg class="ic"><use href="#i-scale"/></svg> القوائم المالية</button>
     <button class="subnav-btn" data-module="acc" onclick="showSubTab('acc','monthly',this)"><svg class="ic"><use href="#i-calendar"/></svg> التقرير الشهري</button>
+    <button class="subnav-btn" data-module="acc" onclick="showSubTab('acc','budget',this);cbRender()"><svg class="ic"><use href="#i-wallet"/></svg> الموازنة النقدية</button>
   </div>
 
   <div class="subsection active" data-module="acc" id="sub-acc-journal">
@@ -2170,6 +2178,24 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
       </div>
     </div>
     <div id="monthly-content"></div>
+  </div>
+
+  <div class="subsection" data-module="acc" id="sub-acc-budget">
+    <div class="card">
+      <div class="card-title">
+        <span>الموازنة النقدية للشهر</span>
+        <span style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn btn-green btn-sm" id="cb-save" onclick="cbSave()"><svg class="ic"><use href="#i-check"/></svg> حفظ الموازنة</button>
+          <button class="btn btn-teal btn-sm" onclick="cbPrint()"><svg class="ic"><use href="#i-printer"/></svg> طباعة</button>
+        </span>
+      </div>
+      <div class="fg fg2">
+        <div class="field"><label for="cb-month">الشهر</label><input type="month" id="cb-month" onchange="cbPickMonth(this.value)"></div>
+        <div class="field"><label for="cb-rate">سعر الدولار المتوقع (د.ل)</label><input type="number" id="cb-rate" min="0" step="0.05" dir="ltr" onchange="cbSetRate(this.value)"></div>
+      </div>
+      <div id="cb-state" style="font-size:12px;color:var(--text2)"></div>
+    </div>
+    <div id="cb-content"></div>
   </div>
 
 </div>
@@ -3388,7 +3414,7 @@ const MERGE_NAMES = { journal:'القيود', weeks:'كشوف الأجور', pro
   orders:'أوامر الشراء', transactions:'حركات المخزون', items:'الأصناف', suppliers:'الموردون', supplierPayments:'دفعات الموردين', clients:'العملاء',
   employees:'الموظفون', advances:'السلف', debts:'الديون', assets:'الأصول', users:'المستخدمون', salaryPayments:'الرواتب', salesQuotes:'عروض المبيعات',
   purchaseReturns:'مرتجعات المشتريات', estimates:'الدراسات التقديرية', payments:'مدفوعات', salesReturns:'مرتجعات المبيعات', creditLimits:'حدود الائتمان' };
-const MERGE_FIELDS = { valEst:'قيمة المشروع', status:'الحالة', name:'الاسم', amount:'المبلغ', date:'التاريخ', notes:'ملاحظات', desc:'البيان', workBreakdown:'تفاصيل الأعمال',
+const MERGE_FIELDS = { valEst:'قيمة المشروع', cashBudgets:'الموازنات النقدية', status:'الحالة', name:'الاسم', amount:'المبلغ', date:'التاريخ', notes:'ملاحظات', desc:'البيان', workBreakdown:'تفاصيل الأعمال',
   workers:'العمال', price:'السعر', total:'الإجمالي', qty:'الكمية', items:'البنود', client:'العميل', loc:'الموقع', type:'النوع', project:'المشروع', label:'الاسم',
   transferred:'نُقل للمحاسبة', costCounted:'محسوب في التكلفة', debit:'مدين', credit:'دائن', phone:'الهاتف', finalTotal:'الإجمالي النهائي', kind:'نوع المشروع', partnerModel:'نموذج المشاركة', marginPct:'هامش الربح %', partnerName:'اسم الشريك',
   workItems:'بنود الأعمال', workSteps:'خطوات العمل', materialsDetail:'مواد يدوية', quoteId:'ربط العرض', rejectReason:'سبب الرفض', stmtMaterials:'عرض المواد في المستخلص',
@@ -13385,6 +13411,281 @@ function printMonthlyReport() {
 }
 
 // ═══════════════════════════════════════
+// CASH BUDGET (الموازنة النقدية) — opening cash + expected receipts − expected payments for one month.
+// Suggestions come only from recorded cash movements; whatever the user types replaces the suggestion.
+// ═══════════════════════════════════════
+const CB_LINES = [
+  ['coll', 'in', 'تحصيل من المشاريع والعملاء'],
+  ['sales', 'in', 'مبيعات نقدية مباشرة'],
+  ['mat', 'out', 'موردون ومواد'],
+  ['wages', 'out', 'أجور العمال'],
+  ['salaries', 'out', 'رواتب الموظفين'],
+  ['opex', 'out', 'مصاريف نقل وتشغيل وعامة'],
+  ['debts', 'out', 'سداد ديون سابقة'],
+  ['other', 'out', 'أصول وسلف للعاملين']
+];
+const CB_HIST = 6;            // full months of history behind the suggestions
+let cbDraft = null, cbDirty = false;
+
+function cbToday() { return thuLocalDate(new Date()); }
+function cbShift(m, n) { const [y, mo] = m.split('-').map(Number), d = new Date(y, mo - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
+function cbMedian(a) { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; }
+function cbSum(o) { return Object.values(o || {}).reduce((t, v) => t + (+v || 0), 0); }
+function cbHas(o) { return Object.keys(o || {}).length > 0; }
+
+// Which budget line a journal entry belongs to. '' = moves cash but is not a forecastable line (settlements, dollar sales, returns).
+function cbClassify(e) {
+  const dL = isLiquidAccount(e.debit), cL = isLiquidAccount(e.credit), txt = String(e.desc || '');
+  if (dL === cL) return null;
+  if (/^تسوية فروقات/.test(txt)) return '';
+  if (dL) {
+    const a = String(e.credit || '');
+    if (/دولار/.test(a) || /مرتجعات/.test(a)) return '';
+    if (a === 'ذمم عملاء' || e.projectPaymentId || e.project || /مشاريع|أعمال|اعمال/.test(a) || /مشروع/.test(txt)) return 'coll';
+    return finTypeOf(a) === 'revenue' ? 'sales' : '';
+  }
+  const a = String(e.debit || '');
+  if (a === 'المخزون' || a === ACC_SUPUSD || /مواد/.test(a)) return 'mat';
+  if (a === 'مصاريف الأجور') return 'wages';
+  if (a === 'مصاريف الرواتب') return 'salaries';
+  if (a === 'أصول ثابتة' || a === 'سلف العاملين') return 'other';
+  if (finTypeOf(a) === 'liability') return 'debts';
+  return 'opex';
+}
+function cbActual(m) {
+  const r = { m, un: 0 }; CB_LINES.forEach(([k]) => { r[k] = 0; });
+  (db.journal || []).forEach(e => {
+    if (String(e.date || '').slice(0, 7) !== m) return;
+    const k = cbClassify(e), v = +e.amount || 0;
+    if (k) r[k] += v; else if (k === '') r.un += isLiquidAccount(e.debit) ? v : -v;
+  });
+  return r;
+}
+function cbCashBefore(date) {
+  return (db.journal || []).reduce((t, e) => String(e.date || '') < date ? t + (isLiquidAccount(e.debit) ? +e.amount || 0 : 0) - (isLiquidAccount(e.credit) ? +e.amount || 0 : 0) : t,
+    (db.cashOpening || 0) + (db.cashOpeningCash || 0));
+}
+// What customers still owe: projects (contract − received) and unpaid invoices that belong to no project
+function cbReceivables() {
+  const names = new Set((db.projects || []).map(p => p.name)), out = [];
+  (db.projects || []).forEach(p => {
+    const rec = isMatPartner(p) ? partnerReceipts(p).total : calcProjectReceived(p.name), rem = (+p.valEst || 0) - rec;
+    if (rem > 0.5) out.push({ key: 'p' + p.id, name: p.name, note: String(p.status || '').replace(/[^\u0600-\u06FF ]/g, '').trim(), done: /منجز/.test(p.status || ''), rem, got: rec });
+  });
+  (db.invoices || []).forEach(i => {
+    if (!(i.remaining > 0.5) || (i.project && names.has(i.project))) return;
+    out.push({ key: 'i' + i.id, name: i.customerName || 'عميل', note: 'فاتورة ' + (i.date || '') + (i.dueDate ? '، تستحق ' + i.dueDate : ''), done: true, rem: i.remaining, got: +i.paidNow || 0 });
+  });
+  return out.sort((a, b) => (b.done - a.done) || (b.rem - a.rem));
+}
+// Average weekly wages over the last booked weeks (sheets ending on the same day are one week)
+function cbWeeklyWages(before) {
+  const by = {};
+  (db.weeks || []).forEach((w, i) => { if (w.transferred && w.endDate && w.endDate < before) by[w.endDate] = (by[w.endDate] || 0) + calcWeekTotal(i); });
+  const last = Object.keys(by).sort().slice(-8);
+  return { avg: last.length ? last.reduce((t, k) => t + by[k], 0) / last.length : 0, n: last.length };
+}
+function cbLastRate() {
+  const t = (db.supplierPayments || []).filter(p => p.sent > 0 && p.lydPaid > 0).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  return { first: t[0], last: t[t.length - 1], def: t.length ? Math.round(t[t.length - 1].lydPaid / t[t.length - 1].sent * 100) / 100 : (+db.exchangeRate || 0) };
+}
+// Payments that fall due between today and the end of this month, so the opening balance is not overstated
+function cbPending(cur, td) {
+  const wk = cbWeeklyWages(td), rows = [], ends = new Set();
+  let sheets = 0, est = 0;
+  (db.weeks || []).forEach((w, i) => { if (w.endDate && w.endDate.slice(0, 7) === cur) { ends.add(w.endDate); if (!w.transferred) sheets += calcWeekTotal(i); } });
+  const thus = monthThursdays(cur);
+  thus.forEach(d => { if (d >= td && !ends.has(d)) est += wk.avg; });
+  if (sheets) rows.push(['أجور في كشوف لم تُنقل للمحاسبة', sheets]);
+  if (est) rows.push(['أجور أسابيع لم يُفتح كشفها (تقدير)', est]);
+  let sal = 0;
+  (db.employees || []).filter(e => e.status === 'نشط').forEach(e => {
+    const paid = m => (db.salaryPayments || []).some(p => p.employeeId === e.id && p.month === m && p.status === 'مدفوع');
+    if (e.type === 'أسبوعي') thus.forEach((d, k) => { if (!(e.hireDate && d < e.hireDate) && !paid(`${cur}-W${k + 1}`)) sal += +e.weeklySalary || 0; });
+    else if (e.type === 'دائم' && !paid(cur)) sal += +e.monthlySalary || 0;
+  });
+  if (sal) rows.push(['رواتب هذا الشهر غير المدفوعة', sal]);
+  const trips = (db.trips || []).filter(t => !t.paid).reduce((t, x) => t + (+x.amount || 0), 0);
+  if (trips) rows.push(['مشاوير السائق غير المدفوعة', trips]);
+  const sup = (db.orders || []).filter(o => o.status === 'مرسل').reduce((t, o) => t + (+o.total || 0), 0) - supUsdAccountBalance();
+  if (sup > 0.5) rows.push(['مستحق للموردين (أوامر مرسلة ورصيد الدولار)', sup]);
+  return rows;
+}
+
+function cbCompute(d) {
+  const td = cbToday(), cur = td.slice(0, 7), started = d.m <= cur, past = d.m < cur, saved = (db.cashBudgets || {})[d.m];
+  const firstM = (db.journal || []).reduce((x, e) => e.date && (!x || e.date < x) ? e.date : x, '').slice(0, 7);
+  const base = started ? d.m : cur, months = [];
+  for (let k = CB_HIST; k >= 1; k--) { const x = cbShift(base, -k); if (firstM && x >= firstM) months.push(x); }
+  const hist = months.map(cbActual), col = k => hist.map(h => h[k]);
+  const lr = cbLastRate(), rate = +d.rate > 0 ? +d.rate : lr.def;
+  // purchases of past months repriced: the dollars actually sent, at the expected rate
+  const matRe = hist.map(h => h.mat + (db.supplierPayments || []).filter(p => String(p.date || '').slice(0, 7) === h.m && p.sent > 0 && p.lydPaid > 0).reduce((t, p) => t + p.sent * rate - p.lydPaid, 0));
+  const avg = a => a.length ? a.reduce((t, v) => t + v, 0) / a.length : 0;
+  const recv = cbReceivables(), recvT = recv.reduce((t, r) => t + r.rem, 0);
+  const debts = (db.debts || []).map(x => ({ key: 'd' + x.id, name: x.creditor || '—', note: (x.type || '') + (x.date ? ' — ' + x.date : ''), rem: debtRemaining(x) })).filter(x => x.rem > 0.5).sort((a, b) => b.rem - a.rem);
+  const thus = monthThursdays(d.m), wk = cbWeeklyWages(started ? d.m + '-01' : td);
+  const act = (db.employees || []).filter(e => e.status === 'نشط');
+  const weekly = act.filter(e => e.type === 'أسبوعي').reduce((t, e) => t + (+e.weeklySalary || 0), 0), monthly = act.filter(e => e.type === 'دائم').reduce((t, e) => t + (+e.monthlySalary || 0), 0);
+  const nH = `وسيط آخر ${hist.length} أشهر مكتملة`;
+  const sug = {
+    coll: [started ? cbMedian(col('coll')) : Math.min(cbMedian(col('coll')), recvT), nH + ' من التحصيل الفعلي'],
+    sales: [cbMedian(col('sales')), nH],
+    mat: [cbMedian(matRe), `${nH}، والدولار المحوَّل بسعر ${fmt(rate, 2)}`],
+    wages: [cbMedian(col('wages')), nH + ' (كشوف الأسبوع وما دُفع خارجها)'],
+    salaries: [weekly * thus.length + monthly, `أسبوعي ${fmt(weekly)} × ${thus.length} + شهري ${fmt(monthly)}`],
+    opex: [cbMedian(col('opex')), nH],
+    debts: [Math.min(avg(col('debts')), debts.reduce((t, x) => t + x.rem, 0)), `متوسط السداد الفعلي في ${hist.length} أشهر`],
+    other: [avg(col('other')), `متوسط ${hist.length} أشهر`]
+  };
+  const frozen = started && saved && saved.lines && !cbDirty;      // a running or finished month keeps the budget as it was saved
+  const v = {}, src = {}, user = {};
+  CB_LINES.forEach(([k]) => {
+    const detail = k === 'coll' ? d.coll : k === 'debts' ? d.debts : null;
+    user[k] = detail ? cbHas(detail) : d.ov[k] !== undefined;
+    v[k] = frozen ? +saved.lines[k] || 0 : Math.round(user[k] ? (detail ? cbSum(detail) : d.ov[k]) : sug[k][0]);
+    src[k] = user[k] ? (detail ? 'مجموع ما كتبته بالتفصيل' : 'رقمك') : sug[k][1];
+  });
+  const pending = started ? [] : cbPending(cur, td), nowCash = calcCashBalance(), pend = pending.reduce((t, r) => t + r[1], 0);
+  const open = started ? cbCashBefore(d.m + '-01') : nowCash + (+d.preIn || 0) - pend;
+  const tot = (o, s) => CB_LINES.filter(l => l[1] === s).reduce((t, [k]) => t + o[k], 0);
+  const inn = tot(v, 'in'), out = tot(v, 'out');
+  const low = { coll: hist.length ? Math.min(v.coll, ...col('coll')) : v.coll, sales: hist.length ? Math.min(v.sales, ...col('sales')) : v.sales };
+  return { d, started, past, saved, frozen, cur, hist, now: cbActual(cur), sug, v, src, user, rate, lr, pending, pend, nowCash, open, inn, out, close: open + inn - out,
+    low, closeLow: open + low.coll + low.sales - out, need: Math.max(0, out - open - v.sales), recv, recvT, debts, weekPay: wk.avg + weekly,
+    actual: started ? cbActual(d.m) : null, maxColl: hist.length ? Math.max(...col('coll')) : 0 };
+}
+
+function cbLoad(m) {
+  const s = (db.cashBudgets || {})[m] || {}, c = o => Object.assign({}, o || {});
+  cbDraft = { m, ov: c(s.ov), coll: c(s.coll), debts: c(s.debts), rate: s.rate || 0, preIn: s.preIn || 0 }; cbDirty = false;
+}
+function cbPickMonth(m) {
+  const back = () => { document.getElementById('cb-month').value = cbDraft.m; };
+  if (!/^\d{4}-\d{2}$/.test(m || '')) return back();
+  if (m > cbShift(cbToday().slice(0, 7), 1)) { alert('الموازنة متاحة حتى الشهر القادم فقط، لأن رصيد البداية لما بعده غير معروف.'); return back(); }
+  if (cbDirty && !confirm('لديك تعديلات لم تُحفظ على هذه الموازنة. تجاهلها؟')) return back();
+  cbLoad(m); cbRender();
+}
+function cbEdited() { cbDirty = true; setTimeout(cbRender, 0); }     // after the browser has moved the focus, so Tab keeps working
+function cbSetRate(x) { const n = parseFloat(x); cbDraft.rate = n > 0 ? n : 0; cbEdited(); }
+function cbSet(el) {
+  const g = el.dataset.g, k = el.dataset.k, raw = el.value.trim(), n = parseFloat(raw);
+  if (raw !== '' && !(n >= 0)) { showToast('اكتب مبلغاً صحيحاً، صفراً أو أكثر', 'amber'); el.value = ''; return; }
+  if (g === 'preIn') cbDraft.preIn = raw === '' ? 0 : n;
+  else if (raw === '') delete cbDraft[g][k]; else cbDraft[g][k] = n;
+  cbEdited();
+}
+function cbSave() {
+  const r = cbCompute(cbDraft);
+  if (r.past) { alert('هذا الشهر انتهى، ولا تُعدَّل موازنته بعد انتهائه.'); return; }
+  if (r.started && r.saved && !confirm('الشهر بدأ وله موازنة محفوظة. استبدالها يغيّر أساس المقارنة بالفعلي. متابعة؟')) return;
+  if (!db.cashBudgets || typeof db.cashBudgets !== 'object') db.cashBudgets = {};
+  db.cashBudgets[cbDraft.m] = { ov: cbDraft.ov, coll: cbDraft.coll, debts: cbDraft.debts, rate: r.rate, preIn: cbDraft.preIn, lines: r.v, open: Math.round(r.open), close: Math.round(r.close),
+    at: new Date().toISOString(), by: currentUser ? currentUser.name : '' };
+  logActivity('حفظ موازنة نقدية', `${monthLabel(cbDraft.m)} — الرصيد المتوقع ${fmt(r.close)} د.ل`);
+  save();
+  const kept = (db.cashBudgets || {})[cbDraft.m];      // a view-only account has its change thrown away by save()
+  cbLoad(cbDraft.m); cbRender();
+  if (kept) showToast('حُفظت الموازنة', 'ok');
+}
+function cbRefresh() {
+  const el = document.getElementById('sub-acc-budget');
+  if (!el || !el.classList.contains('active') || el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  if (cbDraft && !cbDirty) cbLoad(cbDraft.m);
+  cbRender();
+}
+
+function cbMoney(v) { return `<bdi dir="ltr">${v < -0.5 ? '−' : ''}${fmt(Math.abs(v))}</bdi>`; }
+function cbHtml(r, app) {
+  const F = cbMoney, E = x => esc(String(x)), dis = r.past ? 'disabled' : '';
+  const card = (t, h) => app ? `<div class="card"><div class="card-title"><span>${t}</span></div>${h}</div>` : `<h2>${t}</h2>${h}`;
+  const tbl = (h, rows) => `${app ? '<div class="tw">' : ''}<table class="cb-tbl"><thead><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>${app ? '</div>' : ''}`;
+  const inp = (g, k, val, ph, label) => `<input type="number" min="0" step="any" dir="ltr" id="cb-${g}-${k}" data-g="${g}" data-k="${k}" value="${val === undefined ? '' : val}" placeholder="${ph}" aria-label="${E(label)}" ${dis} onchange="cbSet(this)">`;
+  const out = [];
+  const bad = r.close < 0, warn = !bad && r.closeLow < 0;
+  const verdict = bad ? `عجز متوقع ${F(-r.close)} د.ل في نهاية الشهر. لتغطية المدفوعات كلها يلزم تحصيل ${F(r.need)} د.ل من المشاريع والعملاء.`
+    : warn ? `الرصيد يكفي إن جاء التحصيل كالمتوقع. وإن تكرر أضعف شهر مسجّل فالعجز ${F(-r.closeLow)} د.ل. الحد الأدنى للتحصيل: ${F(r.need)} د.ل.`
+    : `الرصيد يغطي المدفوعات حتى لو تكرر أضعف شهر تحصيل مسجّل.`;
+  if (app) out.push(`<div class="kpi-grid">
+      <div class="kpi k-navy"><div class="kl">رصيد أول الشهر${r.started ? '' : ' (متوقع)'}</div><div class="kv">${F(r.open)}</div></div>
+      <div class="kpi k-green"><div class="kl">الوارد المتوقع</div><div class="kv">${F(r.inn)}</div></div>
+      <div class="kpi k-red"><div class="kl">المدفوعات المتوقعة</div><div class="kv">${F(r.out)}</div></div>
+      <div class="kpi ${bad ? 'k-red' : 'k-teal'}"><div class="kl">رصيد آخر الشهر المتوقع</div><div class="kv">${F(r.close)}</div></div>
+      <div class="kpi ${r.closeLow < 0 ? 'k-red' : 'k-teal'}"><div class="kl">إن تكرر أضعف شهر تحصيل</div><div class="kv">${F(r.closeLow)}</div></div>
+    </div>`);
+  out.push(app ? `<div class="alert ${bad ? 'al-danger' : warn ? 'al-warning' : 'al-info'}"><div>${verdict}</div></div>` : `<p><b>${verdict}</b></p>`);
+
+  if (!r.started) {
+    const rows = [`<tr><td>السيولة المسجلة اليوم</td><td class="cb-n">${F(r.nowCash)}</td></tr>`]
+      .concat(r.pending.map(([n, v]) => `<tr><td>ناقص: ${n}</td><td class="cb-n">${F(-v)}</td></tr>`),
+        `<tr><td>زائد: تحصيل تتوقعه قبل نهاية ${monthLabel(r.cur)}</td><td class="cb-n">${app ? inp('preIn', 'v', r.d.preIn || undefined, '0', 'تحصيل متوقع قبل نهاية الشهر الحالي') : F(+r.d.preIn || 0)}</td></tr>`,
+        `<tr class="cb-sum tr"><td>رصيد أول ${monthLabel(r.d.m)} المتوقع</td><td>${F(r.open)}</td></tr>`);
+    out.push(card(`من اليوم إلى أول ${monthLabel(r.d.m)}`, tbl(['البند', 'المبلغ (د.ل)'], rows)));
+  }
+
+  const lineRow = ([k, , n]) => {
+    const detail = k === 'coll' || k === 'debts';
+    return `<tr><td><b>${n}</b><div class="cb-src">${r.frozen ? 'كما حُفظت' : r.src[k]}</div></td>`
+      + (app ? `<td class="cb-n">${F(r.sug[k][0])}</td><td>${detail ? `<span class="cb-src">من الجدول أدناه</span>` : inp('ov', k, r.d.ov[k], Math.round(r.sug[k][0]), n)}</td>` : '')
+      + `<td class="cb-n">${F(r.v[k])}</td>` + (r.actual ? `<td class="cb-n">${F(r.actual[k])}</td>` : '') + '</tr>';
+  };
+  const sumRow = (n, b, a) => `<tr class="cb-sum tr"><td>${n}</td>${app ? '<td></td><td></td>' : ''}<td>${F(b)}</td>${r.actual ? `<td>${F(a)}</td>` : ''}</tr>`;
+  const aT = s => r.actual ? CB_LINES.filter(l => l[1] === s).reduce((t, [k]) => t + r.actual[k], 0) : 0;
+  const aOther = r.actual && Math.abs(r.actual.un) > 0.5 ? `<p class="cb-src" style="font-size:12px;color:var(--text2)">صافي حركة فعلية خارج الموازنة (تسويات، مرتجعات، بيع دولار): ${F(r.actual.un)} د.ل.</p>` : '';
+  out.push(card(`موازنة ${monthLabel(r.d.m)}`, tbl(['البند'].concat(app ? ['المقترح', 'توقعك'] : [], ['الموازنة (د.ل)'], r.actual ? [r.past ? 'الفعلي' : 'الفعلي حتى اليوم'] : []),
+    [].concat(CB_LINES.filter(l => l[1] === 'in').map(lineRow), sumRow('إجمالي الوارد', r.inn, aT('in')), CB_LINES.filter(l => l[1] === 'out').map(lineRow), sumRow('إجمالي المدفوعات', r.out, aT('out')),
+      sumRow('الوارد ناقص المدفوعات', r.inn - r.out, aT('in') - aT('out')), sumRow('رصيد آخر الشهر', r.close, r.actual ? cbCashBefore(cbShift(r.d.m, 1) + '-01') : 0))) + aOther));
+
+  const notes = [];
+  if (r.hist.length < 3) notes.push(`التاريخ المتاح ${r.hist.length} أشهر فقط، فالمقترحات ضعيفة. اكتب توقعك بنفسك.`);
+  if (!r.started && r.weekPay > 0) { const n = Math.max(0, Math.floor(r.open / r.weekPay)); notes.push((n ? `قبل أول تحصيل، يغطي رصيد أول الشهر أجور ورواتب ${n} من أيام الخميس` : 'رصيد أول الشهر لا يغطي أجور ورواتب أول خميس قبل وصول أي تحصيل') + ` (نحو ${F(r.weekPay)} د.ل كل خميس). توقيت التحصيل مهم مثل مبلغه.`); }
+  if (r.user.coll && r.maxColl && r.v.coll > r.maxColl) notes.push(`التحصيل الذي كتبته (${F(r.v.coll)}) أعلى من أفضل شهر مسجّل (${F(r.maxColl)}). تأكد منه.`);
+  const over = r.recv.concat(r.debts).filter(x => (r.d.coll[x.key] || r.d.debts[x.key] || 0) > x.rem + 1);
+  if (over.length) notes.push(`مبالغ أكبر من المتبقي: ${over.map(x => E(x.name)).join('، ')}.`);
+  const L = r.lr; if (L.first && L.last && L.first !== L.last) notes.push(`كلفة الدولار في حوالاتك: ${cbRateTxt(L.first.lydPaid / L.first.sent)} في <bdi>${E(L.first.date)}</bdi>، ثم ${cbRateTxt(L.last.lydPaid / L.last.sent)} في <bdi>${E(L.last.date)}</bdi>. إن توقعت سعراً آخر فغيّره أعلى الصفحة.`);
+  if (!r.started) {
+    const old = (db.salaryPayments || []).filter(p => p.status === 'معلق' && String(p.month || '').slice(0, 7) < r.cur).reduce((t, p) => t + (+p.amount || 0), 0);
+    if (old > 0.5) notes.push(`رواتب معلقة من أشهر سابقة بقيمة ${F(old)} د.ل لم تُحسب هنا. إن كانت مستحقة فأضفها إلى توقعك للرواتب.`);
+  }
+  const dT = r.debts.reduce((t, x) => t + x.rem, 0);
+  if (dT > 0.5) notes.push(`الديون القائمة ${F(dT)} د.ل، والمحسوب منها هذا الشهر ${F(r.v.debts)} فقط.`);
+  if (notes.length) out.push(card('تنبيهات', `<ul style="margin:0;padding-inline-start:18px;line-height:1.9;font-size:13px">${notes.map(n => `<li>${n}</li>`).join('')}</ul>`));
+
+  if (app) {
+    const det = (g, rows, extra) => tbl(['الاسم', 'المتبقي', 'المتوقع هذا الشهر'], rows.map(x => `<tr><td><b>${E(x.name)}</b><div class="cb-src">${E(x.note)}${x.got === 0 ? ' • لم تُسجَّل له أي دفعة' : ''}</div></td><td class="cb-n">${F(x.rem)}</td><td>${inp(g, x.key, r.d[g][x.key], '', x.name)}</td></tr>`).concat(extra || []));
+    out.push(card('التحصيل المتوقع من كل مشروع وعميل', `<p style="font-size:12.5px;color:var(--text2);margin:0 0 8px">إجمالي المتبقي ${F(r.recvT)} د.ل، وهو مستحق على الورق وليس نقداً مضموناً. اكتب فقط ما وعدك به العميل هذا الشهر. بمجرد كتابة أول مبلغ يحل مجموعك محل المقترح (${F(r.sug.coll[0])}).</p>`
+      + det('coll', r.recv, `<tr><td><b>دفعات من أعمال جديدة</b><div class="cb-src">عقود لم تُسجَّل بعد كمشاريع</div></td><td>—</td><td>${inp('coll', 'new', r.d.coll.new, '', 'دفعات من أعمال جديدة')}</td></tr>`)));
+    if (r.debts.length) out.push(card('سداد الديون هذا الشهر', `<p style="font-size:12.5px;color:var(--text2);margin:0 0 8px">اكتب ما ستدفعه فعلاً. بلا أي مبلغ يُحسب متوسط سدادك السابق (${F(r.sug.debts[0])}).</p>` + det('debts', r.debts)));
+  }
+  const hRow = (h, partial) => `<tr><td><b>${monthLabel(h.m)}</b>${partial ? '<div class="cb-src">غير مكتمل</div>' : ''}</td>${CB_LINES.map(([k]) => `<td class="cb-n" style="font-weight:400">${F(h[k])}</td>`).join('')}</tr>`;
+  if (r.hist.length) out.push(card('الحركة الفعلية التي بُني عليها المقترح', tbl(['الشهر'].concat(CB_LINES.map(l => l[2])), r.hist.map(h => hRow(h)).concat(r.started ? [] : [hRow(r.now, true)]))));
+  return out.join('');
+}
+function cbRateTxt(v) { return `<bdi dir="ltr">${fmt(v, 2)}</bdi>`; }
+
+function cbRender() {
+  const box = document.getElementById('cb-content'); if (!box) return;
+  if (!cbDraft) cbLoad(cbShift(cbToday().slice(0, 7), 1));
+  const st = document.getElementById('cb-state'), rt = document.getElementById('cb-rate'), sv = document.getElementById('cb-save');
+  document.getElementById('cb-month').value = cbDraft.m;
+  try {
+    const r = cbCompute(cbDraft), act = document.activeElement, fid = act && act.id && box.contains(act) ? act.id : '';
+    rt.value = cbDraft.rate || ''; rt.placeholder = r.lr.def; rt.disabled = r.past; sv.disabled = r.past;
+    st.textContent = cbDirty ? 'لديك تعديلات لم تُحفظ.' : r.saved ? `محفوظة ${fmtTime(r.saved.at)}${r.saved.by ? ' — ' + r.saved.by : ''}` : r.past ? 'لم تُحفظ موازنة لهذا الشهر. المعروض تقدير محسوب مما سبقه.' : 'لم تُحفظ بعد. المعروض مقترح من حركتك الفعلية.';
+    box.innerHTML = cbHtml(r, true);
+    if (fid) { const el = document.getElementById(fid); if (el) { el.focus(); el.select(); } }
+    try { mCardify(); } catch (e) {}
+  } catch (e) { console.error(e); box.innerHTML = '<div class="card"><p style="color:var(--red);padding:16px">تعذّر إعداد الموازنة: ' + esc(e.message) + '</p></div>'; }
+}
+function cbPrint() {
+  if (!cbDraft) return;
+  const r = cbCompute(cbDraft);
+  printWithLetterhead('الموازنة النقدية', monthLabel(cbDraft.m), cbDraft.m.replace('-', ''), today(), cbHtml(r, false) + '<div class="sig"><div class="sb">إعداد</div><div class="sb">اعتماد الإدارة</div></div>', true);
+}
+
+
+// ═══════════════════════════════════════
 // WAGES
 // ═══════════════════════════════════════
 const DAYS = ['الجمعة','السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس'];
@@ -16545,6 +16846,7 @@ window.addEventListener('load', syncHeaderHeight);
 
 function refreshAll() {
   try { permBadge(); const fp = document.getElementById('sub-acc-fin'); if (fp && fp.classList.contains('active')) finRender(); } catch (e) { console.error(e); }
+  try { cbRefresh(); } catch (e) { console.error('cash budget render failed', e); }
   try { ctlRender(); } catch (e) { console.error('ctl render failed', e); }
   if (typeof thuUpdate === 'function') { try { thuUpdate(); } catch(e) { console.error('thu', e); } }
   try { tripsRender(); } catch(e) { console.error('trips render failed', e); }
