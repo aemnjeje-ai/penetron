@@ -756,7 +756,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 67</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 68</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -13635,7 +13635,8 @@ function cbReceivables() {
   const names = new Set((db.projects || []).map(p => p.name)), out = [];
   (db.projects || []).forEach(p => {
     const rec = isMatPartner(p) ? partnerReceipts(p).total : calcProjectReceived(p.name), rem = (+p.valEst || 0) - rec;
-    if (rem > 0.5) out.push({ key: 'p' + p.id, name: p.name, note: String(p.status || '').replace(/[^\u0600-\u06FF ]/g, '').trim(), done: /منجز/.test(p.status || ''), rem, got: rec });
+    const gap = p.clientStmt ? statementGap(p) : null;       // a saved client statement that differs from the project value
+    if (rem > 0.5 || (gap && gap.total - rec > 0.5)) out.push({ key: 'p' + p.id, name: p.name, note: String(p.status || '').replace(/[^\u0600-\u06FF ]/g, '').trim() + (gap ? ` • مستخلص العميل ${fmt(gap.total)} وقيمة المشروع ${fmt(gap.value)}، وحّدهما` : ''), done: /منجز/.test(p.status || ''), rem: Math.max(0, rem), got: rec });
   });
   (db.invoices || []).forEach(i => {
     if (!(i.remaining > 0.5) || (i.project && names.has(i.project))) return;
