@@ -660,6 +660,33 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
 .sal-row td{padding-top:7px!important;padding-bottom:7px!important}
 .sal-row td:first-child{padding-inline-start:30px!important}
 .sal-wk{font-size:12.5px;font-weight:700;color:#334155}.sal-wk span{font-size:11px;color:#8A94A6;font-weight:600}
+/* ── Phone: dialogs, wide tables and typing (≤640px). Last in the sheet so it wins. ── */
+@media(max-width:640px){
+  /* above the fixed bottom bar (#mnav is 300), otherwise it covers the save/print buttons */
+  .modal-overlay{z-index:330;padding:10px}
+  .modal{padding:18px 14px calc(18px + env(safe-area-inset-bottom));max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);overscroll-behavior:contain}
+  /* tables that are not turned into cards scroll sideways instead of being cut off */
+  .modal .tw,.tw:has(>table.no-mcards){overflow-x:auto!important}
+  /* rows of buttons wrap instead of running off the card */
+  table.mcards td>div{flex-wrap:wrap}
+  /* iOS zooms the whole page into any field under 16px, and the page stays cut off afterwards */
+  input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important}
+  /* client statement: one card per line, so price and totals show without sideways scrolling */
+  .modal .stmt-tw{overflow:visible!important;border:0;background:none}
+  .stmt-tw table,.stmt-tw tbody{display:block;min-width:0}
+  .stmt-tw thead{display:none}
+  .stmt-tw tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;border:var(--rule);border-radius:var(--radius);background:var(--white);padding:10px;margin-bottom:8px}
+  .stmt-tw tbody td{white-space:normal!important}
+  .stmt-tw tbody tr.stmt-grp{display:block;border:0;background:none;padding:0;margin:12px 0 6px}
+  .stmt-tw td{display:block;padding:0;min-width:0}
+  .stmt-tw .stmt-grp td{padding:6px 10px;border-radius:var(--radius-xs)}
+  .stmt-tw td[data-label]::before{content:attr(data-label);display:block;font-size:11px;font-weight:700;color:var(--text2)}
+  .stmt-tw .stmt-on{grid-column:1/-1;display:flex;align-items:center;gap:10px}
+  .stmt-tw .stmt-on input[type=checkbox]{width:22px;height:22px}
+  .stmt-tw .stmt-on::after{content:attr(data-hint);font-size:11px;color:var(--text2)}
+  .stmt-tw .stmt-desc{grid-column:1/-1}
+  .stmt-tw td input:not([type=checkbox]){width:100%!important}
+}
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -756,7 +783,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 70</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 71</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -11488,15 +11515,15 @@ function renderStatementEditor() {
   let last = '';
   const inp = (i, k, v, w, type) => `<input ${type==='text'?'type="text"':'type="number" min="0" step="any" dir="ltr"'} value="${esc(v)}" aria-label="${k}" id="st-${k}-${i}" oninput="stmtEdit(${i},'${k}',this.value)" style="width:${w};padding:5px 7px;border:1px solid var(--gray2);border-radius:7px;font-family:'Cairo',sans-serif;font-size:12px">`;
   const table = !stmtEd.rows.length ? '<p style="text-align:center;color:var(--text2);padding:16px">لا يوجد مصروف مسجّل على هذا المشروع. أضف البنود يدوياً.</p>'
-    : `<div class="tw"><table><thead><tr><th></th><th>البند (كما يراه العميل)</th><th>الكمية</th><th>السعر</th><th>القيمة للعميل</th><th>تكلفتنا</th></tr></thead><tbody>${stmtEd.rows.map((x,i) => {
-        const head = x.group !== last ? `<tr><td colspan="6" style="background:var(--gray);font-weight:800;color:var(--navy)">${names[x.group]}</td></tr>` : ''; last = x.group;
+    : `<div class="tw stmt-tw"><table class="no-mcards"><thead><tr><th></th><th>البند (كما يراه العميل)</th><th>الكمية</th><th>السعر</th><th>القيمة للعميل</th><th>تكلفتنا</th></tr></thead><tbody>${stmtEd.rows.map((x,i) => {
+        const head = x.group !== last ? `<tr class="stmt-grp"><td colspan="6" style="background:var(--gray);font-weight:800;color:var(--navy)">${names[x.group]}</td></tr>` : ''; last = x.group;
         return head + `<tr>
-          <td>${x.group==='extra' ? `<button type="button" class="btn btn-sm" title="حذف البند" onclick="stmtEd.rows.splice(${i},1);renderStatementEditor()">✕</button>` : `<input type="checkbox" ${x.on?'checked':''} aria-label="إظهار البند في المستخلص" onchange="stmtEdit(${i},'on',this.checked)">`}</td>
-          <td>${inp(i,'desc',x.desc,'100%','text')}${x.stale!==undefined?`<div style="font-size:10px;color:var(--red);font-weight:700">تغيّر المصروف بعد تعديلك: كان ${fmt(x.stale,2)} وصار ${fmt(x.cost,2)}</div>`:''}</td>
-          <td style="white-space:nowrap">${inp(i,'qty',x.qty,'70px')} <span style="font-size:10px;color:var(--text2)">${esc(x.unit||'')}</span></td>
-          <td>${inp(i,'price',x.price,'95px')}</td>
-          <td id="st-line-${i}" style="font-weight:800;white-space:nowrap"></td>
-          <td style="color:var(--text2);white-space:nowrap">${x.group==='extra'?'—':fmt(x.cost,2)}</td></tr>`; }).join('')}</tbody></table></div>`;
+          <td class="stmt-on" data-hint="${x.group==='extra'?'حذف البند':'يظهر في المستخلص'}">${x.group==='extra' ? `<button type="button" class="btn btn-sm" title="حذف البند" onclick="stmtEd.rows.splice(${i},1);renderStatementEditor()">✕</button>` : `<input type="checkbox" ${x.on?'checked':''} aria-label="إظهار البند في المستخلص" onchange="stmtEdit(${i},'on',this.checked)">`}</td>
+          <td class="stmt-desc" data-label="البند (كما يراه العميل)">${inp(i,'desc',x.desc,'100%','text')}${x.stale!==undefined?`<div style="font-size:10px;color:var(--red);font-weight:700">تغيّر المصروف بعد تعديلك: كان ${fmt(x.stale,2)} وصار ${fmt(x.cost,2)}</div>`:''}</td>
+          <td data-label="الكمية" style="white-space:nowrap">${inp(i,'qty',x.qty,'70px')} <span style="font-size:10px;color:var(--text2)">${esc(x.unit||'')}</span></td>
+          <td data-label="السعر">${inp(i,'price',x.price,'95px')}</td>
+          <td id="st-line-${i}" data-label="القيمة للعميل" style="font-weight:800;white-space:nowrap"></td>
+          <td data-label="تكلفتنا (لا تُطبع)" style="color:var(--text2);white-space:nowrap">${x.group==='extra'?'—':fmt(x.cost,2)}</td></tr>`; }).join('')}</tbody></table></div>`;
   document.getElementById('st-content').innerHTML = `
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${tab('spent','تكلفة + ربح (من المصروف الفعلي)')}${tab('agreed','سعر متفق عليه (متر أو مقطوعية)')}</div>
     <div id="st-totals"></div>
