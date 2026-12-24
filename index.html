@@ -5312,8 +5312,8 @@ function printStockTakeSheet() {
   const body = `
     <h2>📋 ورقة جرد فعلي</h2>
     <p style="font-size:12px;color:#666;margin-bottom:12px">اطبع هذه الورقة، عُدّ الأصناف بالمستودع، واكتب الكمية الفعلية بخط اليد، ثم أدخلها بالمنظومة.</p>
-    <table><thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th>الموقع</th><th>الكمية بالنظام</th><th>الكمية الفعلية (عدّ يدوي)</th></tr></thead>
-    <tbody>${db.items.map((i,idx)=>`<tr><td>${idx+1}</td><td><b>${i.name}</b></td><td>${i.unit}</td><td>${i.location||'—'}</td><td>${fmt(getItemQty(i.id),1)}</td><td style="border-bottom:1px solid #999;min-width:80px">&nbsp;</td></tr>`).join('')}</tbody></table>
+    <table><thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th>الموقع</th><th>الكمية الفعلية (عدّ يدوي)</th></tr></thead>
+    <tbody>${db.items.map((i,idx)=>`<tr><td>${idx+1}</td><td><b>${i.name}</b></td><td>${i.unit}</td><td>${i.location||'—'}</td><td style="border-bottom:1px solid #999;min-width:80px">&nbsp;</td></tr>`).join('')}</tbody></table>
     <div class="sig"><div class="sb">القائم بالجرد</div><div class="sb">اعتماد الإدارة</div></div>`;
   printWithLetterhead('ورقة جرد فعلي', `${db.items.length} صنف`, String(Date.now()).slice(-4), today(), body, true);
 }
