@@ -785,7 +785,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 78</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 79</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -2876,6 +2876,12 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     </div>
   </div>
 
+  <div class="subnav">
+    <button class="subnav-btn active" data-module="proj" onclick="showSubTab('proj','list',this)"><svg class="ic"><use href="#i-hardhat"/></svg> سجل المشاريع</button>
+    <button class="subnav-btn" data-module="proj" onclick="showSubTab('proj','mat',this);pmxRender()"><svg class="ic"><use href="#i-package"/></svg> مواد المشاريع</button>
+  </div>
+
+  <div class="subsection active" data-module="proj" id="sub-proj-list">
     <div class="card">
       <div class="card-title"><svg class="ic"><use href="#i-hardhat"/></svg> سجل المشاريع <span style="font-size:11px;font-weight:400;color:var(--text2)">(المحوّلة من العروض تظهر هنا تلقائياً)</span></div>
       <details class="proj-maint" style="margin-bottom:10px">
@@ -2899,6 +2905,28 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
       </div>
       <div id="projects-list"></div>
     </div>
+  </div>
+
+  <div class="subsection" data-module="proj" id="sub-proj-mat">
+    <div class="card">
+      <div class="card-title"><span><svg class="ic"><use href="#i-package"/></svg> مواد المشاريع</span></div>
+      <div class="search-bar">
+        <select id="pmx-mode" onchange="pmxRender()" aria-label="نوع البحث">
+          <option value="none">مشاريع بلا مواد مسجّلة</option>
+          <option value="prod">مشاريع صُرف لها منتج معيّن</option>
+        </select>
+        <input type="text" id="pmx-q" class="hidden" placeholder="🔍 اكتب اسم المنتج أو جزءاً منه، مثل PU 350" oninput="pmxExact='';pmxRender()">
+        <select id="pmx-status" onchange="pmxRender()" aria-label="حالة المشروع">
+          <option value="">كل الحالات</option>
+          <option value="⏳ لم يبدأ">⏳ لم يبدأ</option>
+          <option value="🔄 جاري">🔄 جاري</option>
+          <option value="⏸️ متوقف">⏸️ متوقف</option>
+          <option value="✅ منجز">✅ منجز</option>
+        </select>
+      </div>
+      <div id="pmx-out"></div>
+    </div>
+  </div>
 </div>
 
 <!-- ══════════ BACKUP (independent, accessible to any user regardless of accounting permission) ══════════ -->
@@ -11079,31 +11107,31 @@ function collectProjectMaterials(projectName) {
     if (anyRet) {   // partial return: list what stayed; o.total was already reduced by the returned value
       let sum = 0;
       its.filter(it => it.qty > 0.0001).forEach(it => { const amt = it.qty*(it.price||0); sum += amt;
-        rows.push({ src:'order', srcLabel:lbl, date:o.date||'', item:(it.item||'—') + (it.returned ? ` (أُرجع ${fmt(it.returned)})` : ''), qty:it.qty, unit:it.unit||'', price:it.price||0, amount:amt }); });
+        rows.push({ src:'order', srcLabel:lbl, date:o.date||'', item:(it.item||'—') + (it.returned ? ` (أُرجع ${fmt(it.returned)})` : ''), prod:it.item, qty:it.qty, unit:it.unit||'', price:it.price||0, amount:amt }); });
       const d2 = (o.total||0) - sum; if (its.length && Math.abs(d2) > 0 && Math.abs(d2) <= 0.5) rows[rows.length-1].amount += d2;
       return;
     }
     if (Math.abs(o.total||0) < 0.01) {
       // Recorded at zero value (e.g. goods supplied free by the parent company): list the goods, count nothing
-      its.forEach(it=>rows.push({ src:'order', srcLabel:lbl, date:o.date||'', item:(it.item||'—'), qty:it.qty||0, unit:it.unit||'', price:0, amount:0, zero:true }));
+      its.forEach(it=>rows.push({ src:'order', srcLabel:lbl, date:o.date||'', item:(it.item||'—'), prod:it.item, qty:it.qty||0, unit:it.unit||'', price:0, amount:0, zero:true }));
       return;
     }
     let sum = 0;
     its.forEach(it=>{
       const amt = (it.qty||0)*(it.price||0); sum += amt;
-      rows.push({ src:'order', srcLabel:lbl, date:o.date||'', item:it.item||'—', qty:it.qty||0, unit:it.unit||'', price:it.price||0, amount:amt });
+      rows.push({ src:'order', srcLabel:lbl, date:o.date||'', item:it.item||'—', prod:it.item, qty:it.qty||0, unit:it.unit||'', price:it.price||0, amount:amt });
     });
     const diff = (o.total||0) - sum;
     if (Math.abs(diff) > 0.5) rows.push({ src:'order', srcLabel:lbl, date:o.date||'', item:'فرق بين مجموع الأصناف وقيمة الطلبية المسجّلة', qty:0, unit:'', price:0, amount:diff, adj:true });
     else if (its.length && Math.abs(diff) > 0) rows[rows.length-1].amount += diff;   // rounding only
-    (o.unused||[]).filter(u=>u.qty>0).forEach(u=>rows.push({ src:'order', srcLabel:lbl, date:o.date||'', item:'↩ فائض لم يُستهلك (بقي بالمخزون): '+(u.item||'—'), qty:-u.qty, unit:u.unit||'', price:u.price||0, amount:-(u.qty*(u.price||0)), unusedRow:true }));
+    (o.unused||[]).filter(u=>u.qty>0).forEach(u=>rows.push({ src:'order', srcLabel:lbl, date:o.date||'', item:'↩ فائض لم يُستهلك (بقي بالمخزون): '+(u.item||'—'), prod:u.item, qty:-u.qty, unit:u.unit||'', price:u.price||0, amount:-(u.qty*(u.price||0)), unusedRow:true }));
   });
 
   // 2) Stock issued from the warehouse
   const seenIssue = new Set();
   db.transactions.filter(t=>t.issueId && t.project===projectName).forEach(t=>{
     seenIssue.add(t.issueId);
-    rows.push({ src:'issue', srcLabel:'صرف من المخزون', date:t.date||'', item:t.itemName||'—', qty:t.qty||0, unit:itemUnit(t.itemId, t.itemName), price:t.price||0, amount:(t.qty||0)*(t.price||0) });
+    rows.push({ src:'issue', srcLabel:'صرف من المخزون', date:t.date||'', item:t.itemName||'—', prod:t.itemName, qty:t.qty||0, unit:itemUnit(t.itemId, t.itemName), price:t.price||0, amount:(t.qty||0)*(t.price||0) });
   });
 
   // 3) Journal entries (cash purchases + issues without item records)
@@ -11119,7 +11147,7 @@ function collectProjectMaterials(projectName) {
     const its = Array.isArray(i.items) ? i.items : [];
     let sum = 0;
     its.forEach(it=>{ const amt = (it.qty||0)*(it.cost||0); sum += amt;
-      rows.push({ src:'invoice', srcLabel:'فاتورة مبيعات', date:i.date||'', item:it.item||'—', qty:it.qty||0, unit:it.unit||'', price:it.cost||0, amount:amt }); });
+      rows.push({ src:'invoice', srcLabel:'فاتورة مبيعات', date:i.date||'', item:it.item||'—', prod:it.item, qty:it.qty||0, unit:it.unit||'', price:it.cost||0, amount:amt }); });
     const diff = (i.totalCost||0) - sum;
     if (Math.abs(diff) > 0.5) rows.push({ src:'invoice', srcLabel:'فاتورة مبيعات', date:i.date||'', item:'فرق تكلفة الفاتورة', qty:0, unit:'', price:0, amount:diff, adj:true });
   });
@@ -11203,6 +11231,103 @@ function showProjectMaterials(projectName) {
     + '<button class="btn btn-teal btn-sm" onclick="printProjectMaterials(\''+escJs(projectName)+'\',false)"><svg class="ic"><use href="#i-printer"/></svg> طباعة بدون ترويسة</button></div>'
     + (partner ? '<div style="font-size:10px;color:var(--text2);margin-top:8px">🤝 مشروع مشاركة: الطباعة تُخفي الأسعار والقيم (المواد مورَّدة من الشركة الأم) وتُبقي الأصناف والكميات.</div>' : '');
   openModal('modal-project-materials');
+}
+
+// ═══ مواد المشاريع: مشاريع بلا مواد مسجّلة + مشاريع صُرف لها منتج معيّن ═══
+// Reads the same ledger as the project card (collectProjectMaterials), so the two never disagree.
+let pmxExact = '', pmxNames = [];
+const pmxKey = t => String(t || '').toUpperCase().replace(/\s+/g, ' ').trim();
+// «BU 350» finds «PENETRON PU-350»: B and P are treated as one letter, spaces and dashes are ignored
+const pmxTok = t => ppNorm(t).replace(/b/g, 'p').split(' ').filter(Boolean);
+function pmxMatch(name, q) {
+  const toks = pmxTok(q); if (!toks.length) return false;
+  const n = pmxTok(name).join('');
+  return n.includes(toks.join('')) || toks.every(t => n.includes(t));
+}
+// One record per project: products (net quantity), purchases without item names, and what hints at unrecorded materials
+function pmxCollect() {
+  const real = new Set(db.projects.map(p => p.name));
+  // material filed under a name that matches no project must still show up in a product search
+  const stray = [...new Set([...db.orders, ...db.transactions.filter(t => t.issueId), ...db.invoices].map(x => x.project).filter(n => n && !real.has(n)))];
+  return [...db.projects, ...stray.map(name => ({ name, stray: true }))].map(p => {
+    const m = collectProjectMaterials(p.name), prods = {};
+    const add = (r, name, manual) => {
+      const g = prods[pmxKey(name)] || (prods[pmxKey(name)] = { name, qty: 0, unit: '', amount: 0, date: '', src: new Set(), manual });
+      g.qty += r.qty; g.amount += r.amount || 0; g.unit = g.unit || r.unit || '';
+      if (!r.unusedRow) { if (String(r.date || '') > g.date) g.date = r.date; g.src.add(manual ? 'قائمة يدوية' : r.srcLabel); }
+    };
+    m.rows.filter(r => r.prod && r.qty).forEach(r => add(r, r.prod, false));
+    // The manual list often repeats ledger rows: take from it only products the ledger does not have
+    const inLedger = new Set(Object.keys(prods));
+    m.manual.filter(r => r.qty > 0 && r.desc && !inLedger.has(pmxKey(r.desc))).forEach(r => add(Object.assign({}, r, { amount: 0 }), r.desc, true));
+    return { p, prods: Object.values(prods).filter(g => g.qty > 0.0001), loose: m.rows.filter(r => r.noDetail), orphans: m.orphanList,
+      wages: p.stray ? 0 : calcProjectWagesCost(p.name) + calcProjectJournalSplit(p.name).wages };
+  });
+}
+const pmxStatus = p => p.stray ? '<span class="badge b-out">اسم لا يطابق أي مشروع</span>' : esc(p.status || '—');
+const pmxBtn = p => p.stray ? '' : `<button class="btn btn-blue btn-sm" onclick="showProjectMaterials('${escJs(p.name)}')">سجل المواد</button>`;
+const pmxMoney = v => `<span><bdi>${fmt(v, 2)}</bdi> د.ل</span>`;   // one element: phone cards spread the children of a cell apart
+const pmxQty = q => `<bdi>${fmt(q, 2).replace(/[.,٫]00$/, '')}</bdi>`;
+function pmxTable(head, rows) {
+  return `<div class="tw"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+}
+function pmxPick(i) { pmxExact = pmxNames[i] || ''; document.getElementById('pmx-q').value = pmxExact; pmxRender(); }
+function pmxRender() {
+  const out = document.getElementById('pmx-out'), tab = document.getElementById('sub-proj-mat');
+  if (!out || !tab.classList.contains('active')) return;
+  const byProd = document.getElementById('pmx-mode').value === 'prod', st = document.getElementById('pmx-status').value;
+  document.getElementById('pmx-q').classList.toggle('hidden', !byProd);
+  const all = pmxCollect().filter(x => !st || x.p.status === st);
+  out.innerHTML = byProd ? pmxByProduct(all, document.getElementById('pmx-q').value.trim()) : pmxNone(all.filter(x => !x.p.stray));
+}
+function pmxNone(all) {
+  const rank = x => /جاري/.test(x.p.status || '') ? 0 : /منجز/.test(x.p.status || '') ? 1 : 2;
+  const sort = a => a.sort((x, y) => (y.wages > 0) - (x.wages > 0) || rank(x) - rank(y) || y.wages - x.wages);
+  const none = sort(all.filter(x => !x.prods.length && !x.loose.length)), loose = sort(all.filter(x => !x.prods.length && x.loose.length));
+  const worked = none.filter(x => x.wages > 0).length;
+  const name = x => `<td style="font-weight:700">${esc(x.p.name)}</td><td style="white-space:nowrap">${pmxStatus(x.p)}</td>`;
+  const wages = x => `<td>${x.wages > 0 ? pmxMoney(x.wages) : '—'}</td>`;
+  const note = x => {
+    const n = [];
+    if (x.orphans.length) n.push('🔎 توجد مواد باسم قريب: ' + x.orphans.map(o => `«${esc(o.name)}»`).join('، '));
+    if (x.wages > 0) n.push('⚠️ عليه أجور مسجّلة، فراجع هل صُرفت له مواد ولم تُسجَّل');
+    if (x.p.openingCost > 0) n.push('له رصيد تكلفة مُرحّل قد يشمل مواد');
+    return `<td style="font-size:11px"><span>${n.join('<br>') || '—'}</span></td>`;
+  };
+  return `<div class="alert al-warning" style="font-size:12px">«بلا مواد مسجّلة» تعني أن المنظومة لا تحتوي على صرف لهذا المشروع، ولا تعني بالضرورة أنه لم تُصرف له مواد في الواقع.</div>
+    <h4 style="margin:14px 0 8px;color:var(--navy)">بلا أي مواد مسجّلة: <bdi>${none.length}</bdi>${worked ? ` <span class="badge b-out">منها <bdi>${worked}</bdi> عليها أجور</span>` : ''}</h4>
+    ${none.length ? pmxTable(['المشروع', 'الحالة', 'الأجور المسجّلة', 'ملاحظة', ''], none.map(x => `<tr>${name(x)}${wages(x)}${note(x)}<td>${pmxBtn(x.p)}</td></tr>`)) : '<p style="text-align:center;color:var(--text2);padding:16px">' + (all.length ? 'كل المشاريع هنا لها مواد مسجّلة' : 'لا توجد مشاريع بهذه الحالة') + '</p>'}
+    ${loose.length ? `<h4 style="margin:18px 0 4px;color:var(--navy)">مواد مسجّلة بالمبلغ فقط: <bdi>${loose.length}</bdi></h4>
+    <p style="font-size:11.5px;color:var(--text2);margin-bottom:8px">لها مشتريات في اليومية بلا أسماء أصناف أو كميات، لذلك قد لا تظهر عند البحث بمنتج.</p>
+    ${pmxTable(['المشروع', 'الحالة', 'قيمة المواد', 'البيان', ''], loose.map(x => `<tr>${name(x)}<td>${pmxMoney(x.loose.reduce((s, r) => s + r.amount, 0))}</td><td style="font-size:11px"><span>${x.loose.map(r => esc(r.item)).join('<br>')}</span></td><td>${pmxBtn(x.p)}</td></tr>`))}` : ''}`;
+}
+function pmxByProduct(all, q) {
+  const count = {};   // product → number of projects
+  all.forEach(x => x.prods.forEach(g => { const k = pmxKey(g.name); (count[k] = count[k] || { name: g.name, n: 0 }).n += x.p.stray ? 0 : 1; }));
+  const exact = pmxExact && pmxExact === q ? pmxKey(pmxExact) : '';
+  const hit = name => exact ? pmxKey(name) === exact : pmxMatch(name, q);
+  const names = Object.values(count).filter(c => !q || pmxMatch(c.name, q)).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  pmxNames = names.map(c => c.name);
+  const chips = names.length > (q ? 1 : 0) ? `<div style="margin-bottom:12px"><div style="font-size:11.5px;color:var(--text2);margin-bottom:4px">${q ? 'منتجات مطابقة، اضغط لحصر النتيجة في واحد:' : 'اكتب اسم المنتج، أو اختر من المنتجات المصروفة (العدد = المشاريع):'}</div>
+    ${names.map((c, i) => `<button type="button" class="att-chip" style="font-family:inherit;padding:5px 11px${exact === pmxKey(c.name) ? ';background:var(--navy);color:var(--white)' : ''}" onclick="pmxPick(${i})"><bdi>${esc(c.name)}</bdi> (<bdi>${c.n}</bdi>)</button>`).join('')}</div>` : '';
+  if (!q) return chips || '<p style="text-align:center;color:var(--text2);padding:16px">لا توجد منتجات مصروفة لهذه المشاريع</p>';
+  const rows = [];
+  all.forEach(x => x.prods.filter(g => hit(g.name)).forEach(g => rows.push({ x, g })));
+  // cash purchases carry no item name: match their description
+  if (!exact) all.forEach(x => x.loose.filter(r => pmxMatch(r.item, q)).forEach(r => rows.push({ x, g: { name: r.item, qty: 0, unit: '', amount: r.amount, date: r.date, src: new Set([r.srcLabel]) } })));
+  rows.sort((a, b) => String(b.g.date).localeCompare(String(a.g.date)));
+  if (!rows.length) return chips + `<p style="text-align:center;color:var(--text2);padding:16px">لا يوجد صرف مسجّل يطابق «<bdi>${esc(q)}</bdi>». جرّب جزءاً من الاسم كما هو مكتوب في المخزون.</p>`;
+  // Stray names stay out of the count and the total: they are often the same goods as a real project's
+  const known = rows.filter(r => !r.x.p.stray), strayN = rows.length - known.length;
+  const projects = new Set(known.map(r => r.x.p.name)).size, prodSet = new Set(rows.map(r => pmxKey(r.g.name)));
+  const total = prodSet.size === 1 && known.length && known[0].g.qty ? ` — إجمالي الكمية: ${pmxQty(known.reduce((s, r) => s + r.g.qty, 0))} ${esc(known.map(r => r.g.unit).find(Boolean) || '')}` : '';
+  return chips + `<h4 style="margin:0 0 8px;color:var(--navy)">عدد المشاريع: <bdi>${projects}</bdi>${total}</h4>
+    ${strayN ? `<div class="alert al-warning" style="font-size:12px"><span>⚠️ <bdi>${strayN}</bdi> من السجلات باسم لا يطابق أي مشروع. تظهر في الجدول ولا تدخل في العدد والإجمالي، وقد تكون نفس بضاعة مشروع آخر.</span></div>` : ''}
+    ${pmxTable(['المشروع', 'الحالة', 'المنتج', 'الكمية', 'آخر تاريخ', 'المصدر', 'القيمة', ''], rows.map(({ x, g }) => `<tr>
+      <td style="font-weight:700">${esc(x.p.name)}</td><td style="white-space:nowrap">${pmxStatus(x.p)}</td><td><bdi>${esc(g.name)}</bdi></td>
+      <td style="font-weight:700">${g.qty ? `<span>${pmxQty(g.qty)} ${esc(g.unit)}</span>` : '—'}</td><td style="white-space:nowrap"><bdi>${esc(g.date || '—')}</bdi></td>
+      <td style="font-size:11px">${[...g.src].map(esc).join('، ')}</td><td>${g.manual ? '<span style="font-size:11px;color:var(--text2)">غير محسوبة في التكلفة</span>' : pmxMoney(g.amount)}</td><td>${pmxBtn(x.p)}</td></tr>`))}
+    <p style="font-size:11.5px;color:var(--text2);margin-top:8px">النتيجة من الصرف المسجّل في المنظومة فقط.</p>`;
 }
 
 function printProjectMaterials(projectName, withLetterhead=true) {
@@ -17323,6 +17448,7 @@ function refreshAll() {
   renderLedger();
   renderCashflowChart();
   renderProjectsList();
+  try { pmxRender(); } catch (e) { console.error('project materials render failed', e); }
   renderDebtsList();
   renderAssetsList();
   renderBalanceSheet();
