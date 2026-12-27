@@ -785,7 +785,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 76</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 77</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -1718,7 +1718,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="display:flex;flex-direction:column;gap:9px;margin-top:14px">
       <button class="btn btn-navy btn-full" onclick="openMergePreview()" style="padding:14px;font-size:14px"><svg class="ic"><use href="#i-shuffle"/></svg> قارن وادمج عمل الطرفين (الأفضل — لا يضيع شيء)</button>
       <div style="font-size:11px;color:var(--text2);text-align:center;margin:-2px 0 2px">أو اختر نسخة كاملة وتجاهل الأخرى:</div>
-      <button class="btn btn-green btn-full" onclick="resolveKeepLocal()" style="padding:12px"><svg class="ic"><use href="#i-phone"/></svg> استخدم بيانات هذا الجهاز وارفعها للسحابة</button>
+      <button class="btn btn-green btn-full hidden" id="sync-keep-local-btn" onclick="resolveKeepLocal()" style="padding:12px" title="للمدير فقط"><svg class="ic"><use href="#i-phone"/></svg> استخدم بيانات هذا الجهاز وارفعها للسحابة</button>
       <button class="btn btn-blue btn-full" onclick="resolveUseCloud()" style="padding:12px"><svg class="ic"><use href="#i-cloud"/></svg> استخدم بيانات السحابة (وأحتفظ بنسخة جهازي)</button>
       <button class="btn btn-teal btn-full" onclick="resolveLater()"><svg class="ic"><use href="#i-pause"/></svg> قرّر لاحقاً (تبقى بياناتك على جهازك، والمزامنة متوقفة)</button>
     </div>
@@ -3344,6 +3344,22 @@ const dbCounts = d => ({ journal:(d.journal||[]).length, weeks:(d.weeks||[]).len
 const lastActivityIso = d => (d.activityLog || []).reduce((m, a) => (a && a.at > m ? a.at : m), '');
 function localIsEmpty() { return !(db.journal.length || db.weeks.length || db.projects.length || db.quotes.length || db.invoices.length || db.orders.length || db.projectPayments.length); }
 const fmtTime = iso => iso ? new Date(iso).toLocaleString('ar-LY', { dateStyle:'short', timeStyle:'short' }) : '—';
+const isAdminUser = () => !!currentUser && currentUser.role === 'admin';
+const SYNC_COUNT_ROWS = [['القيود','journal'],['كشوف الأجور','weeks'],['المشاريع','projects'],['دفعات المشاريع','payments'],['العروض','quotes'],['الفواتير','invoices'],['أوامر الشراء','orders']];
+let lastGuardMsg = '';
+// Keys that change on every login/logout and say nothing about real work
+const SYNC_TRIVIAL_KEYS = new Set(['activityLog', 'auditTrail', '_backupDate', '_backupVersion']);
+const syncNorm = v => (v === null || v === undefined) ? undefined
+  : Array.isArray(v) ? (v.length ? v : undefined)
+  : (typeof v === 'object' ? (Object.keys(v).length ? v : undefined) : v);
+// What this device changed since it last agreed with the cloud. null = unknown (no common copy kept).
+async function localChangedKeysSinceBase() {
+  const base = await loadBase(); if (!base) return null;
+  return [...new Set([...Object.keys(db), ...Object.keys(base)])]
+    .filter(k => !SYNC_TRIVIAL_KEYS.has(k) && !meq(syncNorm(db[k]), syncNorm(base[k])));
+}
+// The "use this device's copy" button replaces the whole cloud: only the admin sees it
+function syncConflictRoleUi() { const b = document.getElementById('sync-keep-local-btn'); if (b) b.classList.toggle('hidden', !isAdminUser()); }
 
 // ── rolling local copies (IndexedDB holds far more than localStorage) ──
 function snapDb() {
@@ -3457,8 +3473,9 @@ function showConflictModal(kind) {
   const row = conflictCloudRow, L = dbCounts(db), C = row ? dbCounts(row.data || {}) : null;
   const why = { startup:'فتحتَ المنظومة وعندك على هذا الجهاز عمل لم يصل للسحابة، بينما السحابة تحمل نسخة أخرى.',
                 push:'قبل رفع بياناتك تبيّن أن السحابة تغيّرت (من جهاز آخر) بعد آخر مرة تزامنتَ فيها. لم أرفع شيئاً حتى لا أمحو عمل غيرك.',
-                remote:'رُفعت من جهاز آخر نسخة جديدة بينما عندك تعديلات لم تُرفع بعد.' }[kind] || 'بيانات هذا الجهاز والسحابة مختلفتان.';
-  const rows = [['القيود','journal'],['كشوف الأجور','weeks'],['المشاريع','projects'],['دفعات المشاريع','payments'],['العروض','quotes'],['الفواتير','invoices'],['أوامر الشراء','orders']];
+                remote:'رُفعت من جهاز آخر نسخة جديدة بينما عندك تعديلات لم تُرفع بعد.',
+                guard:'رفضت السحابة هذا الحفظ لأنه كان سيحذف قيوداً أو يلغي ترحيل أسابيع أو تسويات موجودة فيها (غالباً لأن نسخة هذا الجهاز قديمة). لم يُحذف شيء من السحابة.' + (lastGuardMsg ? ' — ' + esc(lastGuardMsg) : '') }[kind] || 'بيانات هذا الجهاز والسحابة مختلفتان.';
+  const rows = SYNC_COUNT_ROWS;
   document.getElementById('sync-conflict-body').innerHTML = `
     <div class="alert al-warning" style="font-size:12.5px;line-height:1.8">${why}</div>
     <div class="tw"><table><thead><tr><th></th><th>هذا الجهاز</th><th>السحابة</th></tr></thead><tbody>
@@ -3466,6 +3483,7 @@ function showConflictModal(kind) {
       <tr><td>آخر تعديل</td><td style="font-size:11px">${fmtTime(syncState.savedAt || lastActivityIso(db))}</td><td style="font-size:11px">${row ? fmtTime(row.updated_at) + '<br>بواسطة ' + (row.updated_by || '—') : '—'}</td></tr>
     </tbody></table></div>
     <div style="font-size:11.5px;color:var(--text2);margin-top:10px;line-height:1.7">🛡️ أي اختيار تأخذه <b>لا يحذف شيئاً نهائياً</b>: نسخة الطرف الآخر محفوظة الآن في «النسخ التلقائية» (النسخ الاحتياطي) وتستطيع استرجاعها.</div>`;
+  syncConflictRoleUi();
   openModal('modal-sync-conflict');
 }
 async function handleSyncConflict(kind, row) {
@@ -3479,7 +3497,11 @@ async function handleSyncConflict(kind, row) {
 }
 async function resolveKeepLocal() {
   const row = conflictCloudRow;
+  if (!isAdminUser()) { alert('استبدال السحابة بنسخة هذا الجهاز كاملة للمدير فقط.\nاختر «قارن وادمج» أو «استخدم بيانات السحابة».'); return; }
   if (!row) { alert('تعذّر جلب نسخة السحابة الآن — تحقق من الاتصال وأعد المحاولة'); return; }
+  const L = dbCounts(db), C = dbCounts(row.data || {});
+  const lost = SYNC_COUNT_ROWS.filter(([, k]) => C[k] > L[k]).map(([lab, k]) => `• ${lab}: السحابة ${C[k]} ← هذا الجهاز ${L[k]} (يضيع ${C[k] - L[k]})`);
+  if (!confirm(`⚠️ ستُستبدل نسخة السحابة كاملة بنسخة هذا الجهاز.\n\nآخر حفظ في السحابة: ${fmtTime(row.updated_at)} بواسطة ${row.updated_by || '—'}\n${lost.length ? '\nما سيُحذف من السحابة:\n' + lost.join('\n') + '\n' : ''}\nمتابعة؟`)) return;
   lastCloudVersion = row.version || 0; syncState.baseVersion = lastCloudVersion;     // build on what the cloud holds now, so our write is accepted
   syncPaused = false; syncState.dirty = true; persistSyncState();
   closeModal('modal-sync-conflict');
@@ -3783,7 +3805,13 @@ async function cloudPush(showAlert) {
     if (syncState.dirty) scheduleCloudSave();   // edits arrived while this push was in flight
     return true;
   } catch (err) {
-    pushInFlight = false; lastPushError = err.message || 'خطأ';
+    pushInFlight = false;
+    const em = String((err && (err.message || err.details)) || '');
+    if (em.includes('PENETRON_GUARD')) {
+      lastGuardMsg = em.replace(/^.*PENETRON_GUARD:\s*/, '');
+      lastPushError = ''; await handleSyncConflict('guard'); return false;
+    }
+    lastPushError = err.message || 'خطأ';
     setCloudStatus('error', 'فشل الحفظ: ' + lastPushError); updateSaveIndicator();
     if (showAlert) alert('⚠️ فشل رفع البيانات\n' + lastPushError);
     return false;
@@ -3807,6 +3835,7 @@ async function cloudPull(showAlert) {
   try {
     const { data, error } = await sb.from('workspace').select('*').eq('id', 1).maybeSingle();
     if (error) throw error;
+    let staleLocalDropped = false;
     if (!data) {
       setCloudStatus('ok', 'لا توجد بيانات بالسحابة بعد — ارفع نسختك أولاً');
       if (showAlert) alert('لا توجد بيانات على السحابة بعد.\nاضغط "رفع بياناتي للسحابة" لتكون أول من يبدأ.');
@@ -3815,7 +3844,11 @@ async function cloudPull(showAlert) {
     if (showAlert) {
       if (!confirm(`⚠️ سيتم استبدال بياناتك الحالية بنسخة السحابة.\n\nآخر تحديث: ${new Date(data.updated_at).toLocaleString('ar-LY')}\nبواسطة: ${data.updated_by||'—'}\n\n(نسختك الحالية تُحفظ تلقائياً في «النسخ التلقائية» قبل الاستبدال.)\n\nمتابعة؟`)) { setCloudStatus('ok'); return; }
     } else {
-      const verdict = classifyCloudRow(data);
+      let verdict = classifyCloudRow(data);
+      if (verdict === 'conflict') {                                                // only login/logout lines since the last sync? then this copy is just old
+        const changed = await localChangedKeysSinceBase();
+        if (changed && changed.length === 0) { verdict = 'apply'; staleLocalDropped = true; }
+      }
       if (verdict === 'same') { lastCloudVersion = data.version || 0; setCloudStatus('ok', 'متزامن مع السحابة'); updateSaveIndicator(); return; }
       if (verdict === 'keep-local') {                                              // the tab was closed before the push ran — finish it now
         lastCloudVersion = data.version || 0; setCloudStatus('syncing', 'رفع تعديلاتك التي لم تُرفع...'); await cloudPush(false); return;
@@ -3827,6 +3860,7 @@ async function cloudPull(showAlert) {
     applyCloudSnapshot(data.data, true);
     lastCloudVersion = data.version || 0; syncState.baseVersion = lastCloudVersion; storeBase(lastCloudVersion, data.data); syncState.dirty = false; syncState.savedAt = data.updated_at; syncState.lastPushAt = data.updated_at; persistSyncState();
     setCloudStatus('ok', 'آخر تحميل: ' + new Date().toLocaleString('ar-LY')); updateSaveIndicator();
+    if (staleLocalDropped) showToast('☁️ نسخة هذا الجهاز كانت أقدم من السحابة ولم يكن فيها عمل جديد، فحمّلتُ نسخة السحابة. القديمة محفوظة في «النسخ التلقائية».', 'amber');
     if (showAlert) alert('✅ تم تحميل أحدث بيانات من السحابة');
   } catch (err) {
     setCloudStatus('error', 'فشل التحميل: ' + (err.message||''));
@@ -4570,6 +4604,7 @@ async function afterAuth(session) {
   logActivity('تسجيل دخول'); save();
   document.getElementById('login-screen').style.display = 'none';
   applyUserPermissions();
+  syncConflictRoleUi();
   refreshAll();
   return true;
 }
