@@ -2312,6 +2312,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div class="fg fg2">
       <div class="field"><label>اسم المشروع *</label><input type="text" id="ep-name" placeholder="اسم المشروع"></div>
       <div class="field"><label>العميل</label><input type="text" id="ep-client" placeholder="اسم العميل"></div>
+      <div class="field"><label>مهندس الجهة المتعاقدة</label><input type="text" id="ep-clienteng" list="ep-eng-dl" autocomplete="off" placeholder="المهندس المشرف من طرف العميل، وليس من شركتنا"><datalist id="ep-eng-dl"></datalist></div>
       <div class="field"><label>الموقع</label><input type="text" id="ep-loc" placeholder="البيضاء / درنة..."></div>
       <div class="field"><label>نوع العمل</label><input type="text" id="ep-type" placeholder="عزل أسطح / خزانات..."></div>
       <div class="field"><label>القيمة التقديرية (د.ل)</label><input type="number" id="ep-val" min="0" step="0.01" oninput="epStmtBox()"><div id="ep-val-stmt" style="font-size:11.5px;line-height:1.9;margin-top:4px"></div></div>
@@ -3563,7 +3564,7 @@ const MERGE_NAMES = { journal:'القيود', weeks:'كشوف الأجور', pro
   employees:'الموظفون', advances:'السلف', debts:'الديون', assets:'الأصول', users:'المستخدمون', salaryPayments:'الرواتب', salesQuotes:'عروض المبيعات',
   purchaseReturns:'مرتجعات المشتريات', estimates:'الدراسات التقديرية', payments:'مدفوعات', salesReturns:'مرتجعات المبيعات', creditLimits:'حدود الائتمان' };
 const MERGE_FIELDS = { valEst:'قيمة المشروع', cashBudgets:'الموازنات النقدية', bankAccount:'الحساب المصرفي للشركة', status:'الحالة', name:'الاسم', amount:'المبلغ', date:'التاريخ', notes:'ملاحظات', desc:'البيان', workBreakdown:'تفاصيل الأعمال',
-  workers:'العمال', price:'السعر', total:'الإجمالي', qty:'الكمية', items:'البنود', client:'العميل', loc:'الموقع', type:'النوع', project:'المشروع', label:'الاسم',
+  workers:'العمال', price:'السعر', total:'الإجمالي', qty:'الكمية', items:'البنود', client:'العميل', clientEng:'مهندس الجهة المتعاقدة', loc:'الموقع', type:'النوع', project:'المشروع', label:'الاسم',
   transferred:'نُقل للمحاسبة', costCounted:'محسوب في التكلفة', debit:'مدين', credit:'دائن', phone:'الهاتف', finalTotal:'الإجمالي النهائي', kind:'نوع المشروع', partnerModel:'نموذج المشاركة', marginPct:'هامش الربح %', partnerName:'اسم الشريك',
   workItems:'بنود الأعمال', workSteps:'خطوات العمل', materialsDetail:'مواد يدوية', quoteId:'ربط العرض', rejectReason:'سبب الرفض', stmtMaterials:'عرض المواد في المستخلص', clientStmt:'مستخلص العميل', valFirst:'التقدير الأصلي',
   unused:'فائض لم يُستهلك', supplierName:'المورد', payment:'الدفع', delivery:'التسليم', exchangeRate:'سعر الدولار', cashOpening:'رصيد الصندوق الافتتاحي' };
@@ -8678,6 +8679,7 @@ function saveCopy() {
   const src = db.projects.find(p => p.id === id); if (!src) return;
   const np = { id: Date.now() + 1, name, client, loc: loc || src.loc || '', type: src.type, kind: src.kind || 'عادي', ...(src.partnerModel ? { partnerModel: src.partnerModel, marginPct: src.marginPct || 0, partnerName: src.partnerName || '' } : {}),
                status: '⏳ لم يبدأ', valEst: src.valEst || 0, costEst: src.costEst || 0, openingCost: 0 };
+  if (src.clientEng && client === (src.client || '')) np.clientEng = src.clientEng;   // another client has another engineer
   if (src.workBreakdown) np.workBreakdown = JSON.parse(JSON.stringify(src.workBreakdown));
   if (src.quantities)    np.quantities = JSON.parse(JSON.stringify(src.quantities));
   if (src.engineerFee !== undefined) np.engineerFee = src.engineerFee;
@@ -11251,16 +11253,24 @@ function pmxMatch(name, q) {
   const n = pmxTok(name).join('');
   return n.includes(toks.join('')) || toks.every(t => n.includes(t));
 }
-// The client's engineer is typed in the project's client field, with or without a title («المهندس»، «م.»): both spellings are one person
-const pmxClient = c => ppNorm(c).replace(/^(المهندس|مهندس|م|eng) /, '');
+// The contracting party's engineer has a field (clientEng), but older projects have the name typed as the client.
+// So one list holds both, and a title («المهندس»، «م.») or double space does not split a person in two.
+const pmxPerson = c => ppNorm(c).replace(/^(المهندس|مهندس|م|eng) /, '');
+const pmxKeys = p => [...new Set([p.client, p.clientEng].map(pmxPerson).filter(Boolean))];
+function pmxPeople() {
+  const people = {}; let none = 0;
+  db.projects.forEach(p => {
+    const keys = pmxKeys(p); if (!keys.length) none++;
+    keys.forEach(k => { const g = people[k] || (people[k] = { label: '', n: 0 }); g.n++;
+      [p.client, p.clientEng].filter(c => pmxPerson(c) === k).forEach(c => { const t = String(c).replace(/\s+/g, ' ').trim(); if (t.length > g.label.length) g.label = t; }); });
+  });
+  return { people, none };
+}
 function pmxFillClients() {
-  const el = document.getElementById('pmx-client'), cur = el.value, m = {}; let none = 0;
-  db.projects.forEach(p => { const k = pmxClient(p.client); if (!k) { none++; return; }
-    const g = m[k] || (m[k] = { label: '', n: 0 }); g.n++;
-    const t = String(p.client).replace(/\s+/g, ' ').trim(); if (t.length > g.label.length) g.label = t; });
+  const el = document.getElementById('pmx-client'), cur = el.value, { people, none } = pmxPeople();
   el.innerHTML = '<option value="">كل العملاء والمهندسين</option>'
-    + Object.entries(m).sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([k, g]) => `<option value="${esc(k)}">${esc(g.label)} (${g.n})</option>`).join('')
-    + (none ? `<option value="-">بلا عميل مسجّل (${none})</option>` : '');
+    + Object.entries(people).sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([k, g]) => `<option value="${esc(k)}">${esc(g.label)} (${g.n})</option>`).join('')
+    + (none ? `<option value="-">بلا عميل ولا مهندس (${none})</option>` : '');
   el.value = cur; if (el.selectedIndex < 0) el.value = '';
 }
 function pmxMonth() { const t = today(); document.getElementById('pmx-from').value = t.slice(0, 8) + '01'; document.getElementById('pmx-to').value = t; pmxRender(); }
@@ -11307,12 +11317,12 @@ function pmxRender() {
   pmxFillClients();
   const cl = document.getElementById('pmx-client').value, from = document.getElementById('pmx-from').value, to = document.getElementById('pmx-to').value;
   if (from && to && from > to) { out.innerHTML = '<div class="alert al-warning" style="font-size:12px">تاريخ البداية بعد تاريخ النهاية. صحّح الفترة.</div>'; return; }
-  const all = pmxCollect(from, to), fits = x => (!st || x.p.status === st) && (!cl || (!x.p.stray && (pmxClient(x.p.client) || '-') === cl));
+  const all = pmxCollect(from, to), fits = x => (!st || x.p.status === st) && (!cl || (!x.p.stray && (cl === '-' ? !pmxKeys(x.p).length : pmxKeys(x.p).includes(cl))));
   const shown = all.filter(fits), period = !!(from || to);
   out.innerHTML = byProd ? pmxByProduct(shown, document.getElementById('pmx-q').value.trim(), period, !!cl, all.filter(x => x.p.stray && !fits(x)))
     : pmxNone(shown.filter(x => !x.p.stray), period);
 }
-const pmxName = p => `<td style="font-weight:700"><span>${esc(p.name)}${p.client ? `<br><span style="font-size:11px;font-weight:400;color:var(--text2)">👤 ${esc(p.client)}</span>` : ''}</span></td>`;
+const pmxName = p => `<td style="font-weight:700"><span>${esc(p.name)}${p.client ? `<br><span style="font-size:11px;font-weight:400;color:var(--text2)">👤 ${esc(p.client)}</span>` : ''}${p.clientEng ? `<br><span style="font-size:11px;font-weight:400;color:var(--text2)">👷 ${esc(p.clientEng)}</span>` : ''}</span></td>`;
 function pmxNone(all, period) {
   const rank = x => /جاري/.test(x.p.status || '') ? 0 : /منجز/.test(x.p.status || '') ? 1 : 2;
   const sort = a => a.sort((x, y) => (period ? 0 : (y.wages > 0) - (x.wages > 0)) || rank(x) - rank(y) || y.wages - x.wages);
@@ -12700,6 +12710,8 @@ function openEditProject(id) {
   document.getElementById('ep-id').value = id;
   document.getElementById('ep-name').value = p.name || '';
   document.getElementById('ep-client').value = p.client || '';
+  document.getElementById('ep-clienteng').value = p.clientEng || '';
+  document.getElementById('ep-eng-dl').innerHTML = Object.values(pmxPeople().people).map(g => `<option value="${esc(g.label)}"></option>`).join('');
   document.getElementById('ep-loc').value = p.loc || '';
   document.getElementById('ep-type').value = p.type || '';
   document.getElementById('ep-val').value = p.valEst || 0; epStmtTaken = null;
@@ -12769,6 +12781,8 @@ function saveProjectEdit() {
 
   p.name = newName;
   p.client = document.getElementById('ep-client').value.trim();
+  const eng = document.getElementById('ep-clienteng').value.replace(/\s+/g, ' ').trim();
+  if (eng) p.clientEng = eng; else delete p.clientEng;
   p.loc = document.getElementById('ep-loc').value.trim();
   p.type = document.getElementById('ep-type').value.trim();
   const newVal = parseFloat(document.getElementById('ep-val').value)||0;
@@ -12915,6 +12929,7 @@ function doMergeProject() {
   ['openingCost','engineerFee','partnerAdvance'].forEach(k => { const t = (+dst[k]||0) + (+src[k]||0); if (t) dst[k] = t; });
   if (src.manualWorkDays != null || dst.manualWorkDays != null) dst.manualWorkDays = (+dst.manualWorkDays||0) + (+src.manualWorkDays||0);
   if (!dst.client && src.client) dst.client = src.client;
+  if (!dst.clientEng && src.clientEng) dst.clientEng = src.clientEng;
   if (!dst.loc && src.loc) dst.loc = src.loc;
   if (!dst.quoteId && src.quoteId) dst.quoteId = src.quoteId;
   dst.valEst = val;
@@ -13025,7 +13040,7 @@ function renderProjectsList() {
   const search = (document.getElementById('project-search')?.value||'').toLowerCase();
   const filterStatus = document.getElementById('project-filter-status')?.value||'';
   const filtered = db.projects.filter(p=>{
-    const m = !search || p.name.toLowerCase().includes(search) || (p.loc||'').toLowerCase().includes(search) || (p.type||'').toLowerCase().includes(search);
+    const m = !search || p.name.toLowerCase().includes(search) || (p.loc||'').toLowerCase().includes(search) || (p.type||'').toLowerCase().includes(search) || (p.clientEng||'').toLowerCase().includes(search);
     const s = !filterStatus || p.status===filterStatus;
     return m && s;
   });
@@ -13043,7 +13058,7 @@ function renderProjectsList() {
     const margin = p.valEst - actualCost;   // profit-split projects: valEst = our work + our share, so this is our share
     const stCls = /منجز/.test(p.status||'') ? 'st-done' : /جاري/.test(p.status||'') ? 'st-run' : /متوقف/.test(p.status||'') ? 'st-hold' : 'st-new';
     const kindTag = p.kind === 'مشاركة' ? `<span class="pc-tag">🤝 ${isCostPlus(p) ? 'مشاركة — تكلفة + هامش' : 'مشاركة مع بنترون شمال أفريقيا'}</span>` : '';
-    const meta = [p.loc ? '📍 ' + esc(p.loc) : '', p.type ? esc(p.type) : '', p.client ? '👤 ' + esc(p.client) : ''].filter(Boolean).join('<span class="pc-dot">•</span>');
+    const meta = [p.loc ? '📍 ' + esc(p.loc) : '', p.type ? esc(p.type) : '', p.client ? '👤 ' + esc(p.client) : '', p.clientEng ? '👷 ' + esc(p.clientEng) : ''].filter(Boolean).join('<span class="pc-dot">•</span>');
     const remaining = p.valEst > 0 ? Math.max(0, p.valEst - received) : 0;
     const pct = p.valEst > 0 ? Math.min(100, received / p.valEst * 100) : 0;
     const comp = [['أجور', wages, '#2F6DB5', '👷'], ['مواد', materials, '#E08A1E', '📦'], ['أخرى', other, '#8A94A6', '📝'], ['رصيد مُرحّل', opening, '#6B4FA0', '🗂️']];
