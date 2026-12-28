@@ -2924,6 +2924,13 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
           <option value="✅ منجز">✅ منجز</option>
         </select>
       </div>
+      <div class="search-bar">
+        <select id="pmx-client" onchange="pmxRender()" aria-label="العميل أو المهندس" style="max-width:100%"><option value="">كل العملاء والمهندسين</option></select>
+        <label style="font-size:12px;display:inline-flex;align-items:center;gap:6px">من <input type="date" id="pmx-from" onchange="pmxRender()" style="min-width:0"></label>
+        <label style="font-size:12px;display:inline-flex;align-items:center;gap:6px">إلى <input type="date" id="pmx-to" onchange="pmxRender()" style="min-width:0"></label>
+        <button type="button" class="btn btn-blue btn-sm" onclick="pmxMonth()">هذا الشهر</button>
+        <button type="button" class="btn btn-sm" onclick="pmxClear()">مسح الفلاتر</button>
+      </div>
       <div id="pmx-out"></div>
     </div>
   </div>
@@ -11244,23 +11251,43 @@ function pmxMatch(name, q) {
   const n = pmxTok(name).join('');
   return n.includes(toks.join('')) || toks.every(t => n.includes(t));
 }
+// The client's engineer is typed in the project's client field, with or without a title («المهندس»، «م.»): both spellings are one person
+const pmxClient = c => ppNorm(c).replace(/^(المهندس|مهندس|م|eng) /, '');
+function pmxFillClients() {
+  const el = document.getElementById('pmx-client'), cur = el.value, m = {}; let none = 0;
+  db.projects.forEach(p => { const k = pmxClient(p.client); if (!k) { none++; return; }
+    const g = m[k] || (m[k] = { label: '', n: 0 }); g.n++;
+    const t = String(p.client).replace(/\s+/g, ' ').trim(); if (t.length > g.label.length) g.label = t; });
+  el.innerHTML = '<option value="">كل العملاء والمهندسين</option>'
+    + Object.entries(m).sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([k, g]) => `<option value="${esc(k)}">${esc(g.label)} (${g.n})</option>`).join('')
+    + (none ? `<option value="-">بلا عميل مسجّل (${none})</option>` : '');
+  el.value = cur; if (el.selectedIndex < 0) el.value = '';
+}
+function pmxMonth() { const t = today(); document.getElementById('pmx-from').value = t.slice(0, 8) + '01'; document.getElementById('pmx-to').value = t; pmxRender(); }
+function pmxClear() { pmxExact = ''; ['q', 'status', 'client', 'from', 'to'].forEach(k => document.getElementById('pmx-' + k).value = ''); pmxRender(); }
 // One record per project: products (net quantity), purchases without item names, and what hints at unrecorded materials
-function pmxCollect() {
+function pmxCollect(from, to) {
+  const inRange = r => { const d = String(r.date || '').slice(0, 10); return (!from || d >= from) && (!to || (d && d <= to)); };
   const real = new Set(db.projects.map(p => p.name));
   // material filed under a name that matches no project must still show up in a product search
   const stray = [...new Set([...db.orders, ...db.transactions.filter(t => t.issueId), ...db.invoices].map(x => x.project).filter(n => n && !real.has(n)))];
   return [...db.projects, ...stray.map(name => ({ name, stray: true }))].map(p => {
-    const m = collectProjectMaterials(p.name), prods = {};
+    const m = collectProjectMaterials(p.name), prods = {}, undated = [];
     const add = (r, name, manual) => {
       const g = prods[pmxKey(name)] || (prods[pmxKey(name)] = { name, qty: 0, unit: '', amount: 0, date: '', src: new Set(), manual });
       g.qty += r.qty; g.amount += r.amount || 0; g.unit = g.unit || r.unit || '';
       if (!r.unusedRow) { if (String(r.date || '') > g.date) g.date = r.date; g.src.add(manual ? 'قائمة يدوية' : r.srcLabel); }
     };
-    m.rows.filter(r => r.prod && r.qty).forEach(r => add(r, r.prod, false));
+    const rows = m.rows.filter(inRange);
+    rows.filter(r => r.prod && r.qty).forEach(r => add(r, r.prod, false));
     // The manual list often repeats ledger rows: take from it only products the ledger does not have
-    const inLedger = new Set(Object.keys(prods));
-    m.manual.filter(r => r.qty > 0 && r.desc && !inLedger.has(pmxKey(r.desc))).forEach(r => add(Object.assign({}, r, { amount: 0 }), r.desc, true));
-    return { p, prods: Object.values(prods).filter(g => g.qty > 0.0001), loose: m.rows.filter(r => r.noDetail), orphans: m.orphanList,
+    const inLedger = new Set(m.rows.filter(r => r.prod && r.qty).map(r => pmxKey(r.prod)));
+    m.manual.filter(r => r.qty > 0 && r.desc && !inLedger.has(pmxKey(r.desc))).forEach(r => {
+      if ((from || to) && !r.date) undated.push(r);   // cannot be placed in or out of the period: reported apart, never dropped silently
+      else if (inRange(r)) add(Object.assign({}, r, { amount: 0 }), r.desc, true);
+    });
+    return { p, prods: Object.values(prods).filter(g => g.qty > 0.0001), loose: rows.filter(r => r.noDetail), undated,
+      last: m.rows.filter(r => !r.adj && r.date).reduce((d, r) => r.date > d ? r.date : d, ''), orphans: m.orphanList,
       wages: p.stray ? 0 : calcProjectWagesCost(p.name) + calcProjectJournalSplit(p.name).wages };
   });
 }
@@ -11277,46 +11304,61 @@ function pmxRender() {
   if (!out || !tab.classList.contains('active')) return;
   const byProd = document.getElementById('pmx-mode').value === 'prod', st = document.getElementById('pmx-status').value;
   document.getElementById('pmx-q').classList.toggle('hidden', !byProd);
-  const all = pmxCollect().filter(x => !st || x.p.status === st);
-  out.innerHTML = byProd ? pmxByProduct(all, document.getElementById('pmx-q').value.trim()) : pmxNone(all.filter(x => !x.p.stray));
+  pmxFillClients();
+  const cl = document.getElementById('pmx-client').value, from = document.getElementById('pmx-from').value, to = document.getElementById('pmx-to').value;
+  if (from && to && from > to) { out.innerHTML = '<div class="alert al-warning" style="font-size:12px">تاريخ البداية بعد تاريخ النهاية. صحّح الفترة.</div>'; return; }
+  const all = pmxCollect(from, to), fits = x => (!st || x.p.status === st) && (!cl || (!x.p.stray && (pmxClient(x.p.client) || '-') === cl));
+  const shown = all.filter(fits), period = !!(from || to);
+  out.innerHTML = byProd ? pmxByProduct(shown, document.getElementById('pmx-q').value.trim(), period, !!cl, all.filter(x => x.p.stray && !fits(x)))
+    : pmxNone(shown.filter(x => !x.p.stray), period);
 }
-function pmxNone(all) {
+const pmxName = p => `<td style="font-weight:700"><span>${esc(p.name)}${p.client ? `<br><span style="font-size:11px;font-weight:400;color:var(--text2)">👤 ${esc(p.client)}</span>` : ''}</span></td>`;
+function pmxNone(all, period) {
   const rank = x => /جاري/.test(x.p.status || '') ? 0 : /منجز/.test(x.p.status || '') ? 1 : 2;
-  const sort = a => a.sort((x, y) => (y.wages > 0) - (x.wages > 0) || rank(x) - rank(y) || y.wages - x.wages);
+  const sort = a => a.sort((x, y) => (period ? 0 : (y.wages > 0) - (x.wages > 0)) || rank(x) - rank(y) || y.wages - x.wages);
   const none = sort(all.filter(x => !x.prods.length && !x.loose.length)), loose = sort(all.filter(x => !x.prods.length && x.loose.length));
-  const worked = none.filter(x => x.wages > 0).length;
-  const name = x => `<td style="font-weight:700">${esc(x.p.name)}</td><td style="white-space:nowrap">${pmxStatus(x.p)}</td>`;
+  const worked = period ? 0 : none.filter(x => x.wages > 0).length;
+  const name = x => `${pmxName(x.p)}<td style="white-space:nowrap">${pmxStatus(x.p)}</td>`;
   const wages = x => `<td>${x.wages > 0 ? pmxMoney(x.wages) : '—'}</td>`;
   const note = x => {
     const n = [];
     if (x.orphans.length) n.push('🔎 توجد مواد باسم قريب: ' + x.orphans.map(o => `«${esc(o.name)}»`).join('، '));
-    if (x.wages > 0) n.push('⚠️ عليه أجور مسجّلة، فراجع هل صُرفت له مواد ولم تُسجَّل');
+    if (period) n.push(x.last ? `آخر مواد مسجّلة: <bdi>${esc(x.last)}</bdi>` : 'لا مواد بتاريخ في أي فترة');
+    if (x.undated.length) n.push(`له <bdi>${x.undated.length}</bdi> من مواد القائمة اليدوية بلا تاريخ، وقد تكون ضمن الفترة`);
+    if (!period && x.wages > 0) n.push('⚠️ عليه أجور مسجّلة، فراجع هل صُرفت له مواد ولم تُسجَّل');
     if (x.p.openingCost > 0) n.push('له رصيد تكلفة مُرحّل قد يشمل مواد');
     return `<td style="font-size:11px"><span>${n.join('<br>') || '—'}</span></td>`;
   };
   return `<div class="alert al-warning" style="font-size:12px">«بلا مواد مسجّلة» تعني أن المنظومة لا تحتوي على صرف لهذا المشروع، ولا تعني بالضرورة أنه لم تُصرف له مواد في الواقع.</div>
-    <h4 style="margin:14px 0 8px;color:var(--navy)">بلا أي مواد مسجّلة: <bdi>${none.length}</bdi>${worked ? ` <span class="badge b-out">منها <bdi>${worked}</bdi> عليها أجور</span>` : ''}</h4>
-    ${none.length ? pmxTable(['المشروع', 'الحالة', 'الأجور المسجّلة', 'ملاحظة', ''], none.map(x => `<tr>${name(x)}${wages(x)}${note(x)}<td>${pmxBtn(x.p)}</td></tr>`)) : '<p style="text-align:center;color:var(--text2);padding:16px">' + (all.length ? 'كل المشاريع هنا لها مواد مسجّلة' : 'لا توجد مشاريع بهذه الحالة') + '</p>'}
+    <h4 style="margin:14px 0 8px;color:var(--navy)">${period ? 'بلا مواد مسجّلة في هذه الفترة' : 'بلا أي مواد مسجّلة'}: <bdi>${none.length}</bdi>${worked ? ` <span class="badge b-out">منها <bdi>${worked}</bdi> عليها أجور</span>` : ''}</h4>
+    ${none.length ? pmxTable(['المشروع', 'الحالة', period ? 'الأجور (كل الفترات)' : 'الأجور المسجّلة', 'ملاحظة', ''], none.map(x => `<tr>${name(x)}${wages(x)}${note(x)}<td>${pmxBtn(x.p)}</td></tr>`)) : '<p style="text-align:center;color:var(--text2);padding:16px">' + (all.length ? 'كل المشاريع هنا لها مواد مسجّلة' : 'لا توجد مشاريع تطابق الفلاتر') + '</p>'}
     ${loose.length ? `<h4 style="margin:18px 0 4px;color:var(--navy)">مواد مسجّلة بالمبلغ فقط: <bdi>${loose.length}</bdi></h4>
     <p style="font-size:11.5px;color:var(--text2);margin-bottom:8px">لها مشتريات في اليومية بلا أسماء أصناف أو كميات، لذلك قد لا تظهر عند البحث بمنتج.</p>
     ${pmxTable(['المشروع', 'الحالة', 'قيمة المواد', 'البيان', ''], loose.map(x => `<tr>${name(x)}<td>${pmxMoney(x.loose.reduce((s, r) => s + r.amount, 0))}</td><td style="font-size:11px"><span>${x.loose.map(r => esc(r.item)).join('<br>')}</span></td><td>${pmxBtn(x.p)}</td></tr>`))}` : ''}`;
 }
-function pmxByProduct(all, q) {
+function pmxByProduct(all, q, period, client, hiddenStray) {
   const count = {};   // product → number of projects
   all.forEach(x => x.prods.forEach(g => { const k = pmxKey(g.name); (count[k] = count[k] || { name: g.name, n: 0 }).n += x.p.stray ? 0 : 1; }));
   const exact = pmxExact && pmxExact === q ? pmxKey(pmxExact) : '';
-  const hit = name => exact ? pmxKey(name) === exact : pmxMatch(name, q);
+  const hit = name => !q || (exact ? pmxKey(name) === exact : pmxMatch(name, q));
   const names = Object.values(count).filter(c => !q || pmxMatch(c.name, q)).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   pmxNames = names.map(c => c.name);
   const chips = names.length > (q ? 1 : 0) ? `<div style="margin-bottom:12px"><div style="font-size:11.5px;color:var(--text2);margin-bottom:4px">${q ? 'منتجات مطابقة، اضغط لحصر النتيجة في واحد:' : 'اكتب اسم المنتج، أو اختر من المنتجات المصروفة (العدد = المشاريع):'}</div>
     ${names.map((c, i) => `<button type="button" class="att-chip" style="font-family:inherit;padding:5px 11px${exact === pmxKey(c.name) ? ';background:var(--navy);color:var(--white)' : ''}" onclick="pmxPick(${i})"><bdi>${esc(c.name)}</bdi> (<bdi>${c.n}</bdi>)</button>`).join('')}</div>` : '';
-  if (!q) return chips || '<p style="text-align:center;color:var(--text2);padding:16px">لا توجد منتجات مصروفة لهذه المشاريع</p>';
+  // Materials without a date and records under unknown names are announced, so a filter never hides them silently
+  const und = all.flatMap(x => x.undated.filter(r => hit(r.desc)).map(r => ({ x, r })));
+  const strayHid = hiddenStray.reduce((n, x) => n + x.prods.filter(g => hit(g.name)).length, 0);
+  const extra = (und.length ? `<h4 style="margin:18px 0 4px;color:var(--navy)">بلا تاريخ: <bdi>${und.length}</bdi></h4>
+    <p style="font-size:11.5px;color:var(--text2);margin-bottom:8px">من القائمة اليدوية للمشروع. لا يُعرف هل هي ضمن الفترة، فلا تدخل في العدد والإجمالي.</p>
+    ${pmxTable(['المشروع', 'المنتج', 'الكمية'], und.map(({ x, r }) => `<tr>${pmxName(x.p)}<td><bdi>${esc(r.desc)}</bdi></td><td style="font-weight:700"><span>${pmxQty(r.qty)} ${esc(r.unit || '')}</span></td></tr>`))}` : '')
+    + (strayHid ? `<div class="alert al-warning" style="font-size:12px;margin-top:10px"><span>⚠️ <bdi>${strayHid}</bdi> من السجلات المطابقة مستبعدة بفلتر العميل أو الحالة، لأن اسمها لا يطابق أي مشروع.</span></div>` : '');
+  if (!q && !period && !client) return chips || '<p style="text-align:center;color:var(--text2);padding:16px">لا توجد منتجات مصروفة لهذه المشاريع</p>';
   const rows = [];
   all.forEach(x => x.prods.filter(g => hit(g.name)).forEach(g => rows.push({ x, g })));
   // cash purchases carry no item name: match their description
-  if (!exact) all.forEach(x => x.loose.filter(r => pmxMatch(r.item, q)).forEach(r => rows.push({ x, g: { name: r.item, qty: 0, unit: '', amount: r.amount, date: r.date, src: new Set([r.srcLabel]) } })));
+  if (!exact) all.forEach(x => x.loose.filter(r => !q || pmxMatch(r.item, q)).forEach(r => rows.push({ x, g: { name: r.item, qty: 0, unit: '', amount: r.amount, date: r.date, src: new Set([r.srcLabel]) } })));
   rows.sort((a, b) => String(b.g.date).localeCompare(String(a.g.date)));
-  if (!rows.length) return chips + `<p style="text-align:center;color:var(--text2);padding:16px">لا يوجد صرف مسجّل يطابق «<bdi>${esc(q)}</bdi>». جرّب جزءاً من الاسم كما هو مكتوب في المخزون.</p>`;
+  if (!rows.length) return chips + `<p style="text-align:center;color:var(--text2);padding:16px">${q ? `لا يوجد صرف مسجّل يطابق «<bdi>${esc(q)}</bdi>» بهذه الفلاتر. جرّب جزءاً من الاسم كما هو مكتوب في المخزون.` : 'لا يوجد صرف مسجّل بهذه الفلاتر.'}</p>` + extra;
   // Stray names stay out of the count and the total: they are often the same goods as a real project's
   const known = rows.filter(r => !r.x.p.stray), strayN = rows.length - known.length;
   const projects = new Set(known.map(r => r.x.p.name)).size, prodSet = new Set(rows.map(r => pmxKey(r.g.name)));
@@ -11324,10 +11366,10 @@ function pmxByProduct(all, q) {
   return chips + `<h4 style="margin:0 0 8px;color:var(--navy)">عدد المشاريع: <bdi>${projects}</bdi>${total}</h4>
     ${strayN ? `<div class="alert al-warning" style="font-size:12px"><span>⚠️ <bdi>${strayN}</bdi> من السجلات باسم لا يطابق أي مشروع. تظهر في الجدول ولا تدخل في العدد والإجمالي، وقد تكون نفس بضاعة مشروع آخر.</span></div>` : ''}
     ${pmxTable(['المشروع', 'الحالة', 'المنتج', 'الكمية', 'آخر تاريخ', 'المصدر', 'القيمة', ''], rows.map(({ x, g }) => `<tr>
-      <td style="font-weight:700">${esc(x.p.name)}</td><td style="white-space:nowrap">${pmxStatus(x.p)}</td><td><bdi>${esc(g.name)}</bdi></td>
+      ${pmxName(x.p)}<td style="white-space:nowrap">${pmxStatus(x.p)}</td><td><bdi>${esc(g.name)}</bdi></td>
       <td style="font-weight:700">${g.qty ? `<span>${pmxQty(g.qty)} ${esc(g.unit)}</span>` : '—'}</td><td style="white-space:nowrap"><bdi>${esc(g.date || '—')}</bdi></td>
       <td style="font-size:11px">${[...g.src].map(esc).join('، ')}</td><td>${g.manual ? '<span style="font-size:11px;color:var(--text2)">غير محسوبة في التكلفة</span>' : pmxMoney(g.amount)}</td><td>${pmxBtn(x.p)}</td></tr>`))}
-    <p style="font-size:11.5px;color:var(--text2);margin-top:8px">النتيجة من الصرف المسجّل في المنظومة فقط.</p>`;
+    <p style="font-size:11.5px;color:var(--text2);margin-top:8px">النتيجة من الصرف المسجّل في المنظومة فقط.</p>` + extra;
 }
 
 function printProjectMaterials(projectName, withLetterhead=true) {
