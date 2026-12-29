@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>منظومة الحفظ والمراجعة</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b6b72">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Reem+Kufi:wght@600&family=Amiri+Quran&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1a1b);--ink:light-dark(#122426,#e9f2f1);--mut:light-dark(#52676a,#9db4b5);--line:light-dark(#d5e0e0,#294042);--top:light-dark(#0b6b72,#0a4a50);--good:light-dark(#0b7f87,#2ba7ae);--mid:light-dark(#efb52f,#d9a129);--bad:light-dark(#cf3a22,#e8604a);--none:light-dark(#e3eaea,#1c3032);--un:light-dark(#93b9bc,#587c80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Reem Kufi","IBM Plex Sans Arabic",sans-serif;font-weight:600;line-height:1.2;margin:0}
+h2{font-size:24px;margin:28px 0 6px}p{margin:4px 0;max-width:62ch}
+.w{max-width:980px;margin:auto;padding-inline:16px}.mut{color:var(--mut);font-size:14px}
+button,select{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 14px;cursor:pointer}
+select{font-size:16px}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--mid);outline-offset:2px}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--top);color:#fff;padding-block:22px 0}header:has(nav[hidden]){padding-bottom:20px}
+header h1{font-size:clamp(28px,6vw,42px)}
+.day{display:flex;align-items:center;gap:8px;margin-top:8px}.day span{flex:1;text-align:center;font-weight:500}
+.day button{background:transparent;border-color:#ffffff66}
+.bar{height:12px;background:#ffffff33;border-radius:6px;overflow:hidden;margin-top:14px}.bar i{display:block;height:100%;width:0;background:#f4bd3c;transition:width .3s}
+#sum{margin-top:6px}
+nav{display:flex;margin-top:14px}
+nav button{flex:1;padding:6px 2px;border:0;border-bottom:4px solid transparent;border-radius:0;background:none}
+nav button[aria-current=true]{border-color:#f4bd3c;font-weight:700}
+#msg{background:var(--bad);color:#fff;padding-block:10px}
+main{padding-bottom:60px}
+.it{display:grid;grid-template-columns:62px 1fr auto;gap:4px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.num{font:600 28px/1 "Reem Kufi",sans-serif;text-align:center}
+.it b{font-weight:700;display:block}
+.rate{display:flex;gap:6px}
+.rate button{padding:6px 12px;white-space:nowrap}
+.rate [aria-pressed=true]{color:#fff;border-color:transparent;font-weight:700}
+.g[aria-pressed=true]{background:light-dark(#0b7f87,#11737a)}.rate .m[aria-pressed=true]{background:var(--mid);color:#1c1500}.b[aria-pressed=true]{background:light-dark(#cf3a22,#bb3a25)}
+#today .mt,#det .mt{grid-column:1/-1;justify-self:start;font-size:15px}
+.mu{grid-column:1/-1}
+.pr{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-top:8px}
+.pr p{font:22px/2.15 "Amiri Quran","Scheherazade New",serif;max-width:none;margin:0}
+.pr p+.mut{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.pr .q0{color:light-dark(#0b6b72,#4cc3ca)}.pr .q1{color:light-dark(#b92d17,#ff8a75)}
+.mu summary{min-height:44px;padding-top:12px;cursor:pointer}
+.lock{border:2px solid var(--mid);border-radius:10px;padding:12px 14px;margin-top:8px}
+@media(max-width:640px){.it{grid-template-columns:52px 1fr}.rate{grid-column:1/-1}.rate button{flex:1;padding-inline:4px}}
+</style>
+<header><div class="w">
+<h1>منظومة الحفظ والمراجعة</h1>
+<div class="day"><button id="prev" aria-label="اليوم السابق">السابق</button><span id="date"></span><button id="next" aria-label="اليوم التالي">التالي</button></div>
+<div class="bar"><i id="pct"></i></div><div id="sum" role="status">جارٍ تحميل سجلك</div>
+<nav id="nav"><button data-v="today">الورد</button><button data-v="map">الخريطة</button><button data-v="log">السجل</button><button data-v="set">الإعدادات</button></nav>
+</div></header>
+<style>
+#login{max-width:420px;padding-top:28px;display:grid;gap:8px}
+#login input{font:inherit;font-size:16px;color:inherit;background:var(--bg);border:1px solid var(--mut);border-radius:8px;min-height:48px;padding:8px 12px;width:100%}
+#login button{background:light-dark(#0b7f87,#11737a);color:#fff;border:0;font-weight:700;min-height:48px;margin-top:10px}
+</style>
+<form id="login" class="w" hidden>
+<h2 style="margin:0">تسجيل الدخول</h2>
+<label for="lu">اسم المستخدم أو البريد</label><input id="lu" autocomplete="username" autocapitalize="none" dir="ltr" required>
+<label for="lp">كلمة المرور</label><input id="lp" type="password" autocomplete="current-password" dir="ltr" required>
+<button id="lb">دخول</button><p id="le" role="alert"></p>
+</form>
+<div id="msg" role="status" hidden><div class="w" id="msgt"></div></div>
+<main class="w">
+<section id="today"></section>
+<style>
+.jz{display:grid;grid-template-columns:34px 1fr;align-items:center;gap:6px;margin-bottom:3px}
+.jz>div{display:flex;gap:2px}
+.jz button{flex:1;min-height:26px;padding:0;border:0;border-radius:3px;background:var(--none)}
+.jz .s0{background:var(--good)}.jz .s1{background:var(--mid)}.jz .s2{background:var(--bad)}.jz .su{background:var(--un)}
+.jz [aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 14px;font-size:14px}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-inline-end:6px;vertical-align:-2px}
+#det{max-height:75vh;overflow-y:auto;position:sticky;bottom:0;background:var(--bg);border-top:2px solid var(--ink);padding-bottom:8px}
+</style>
+<section id="map" hidden></section>
+<style>
+.fig{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:18px;margin-top:22px}
+.fig strong{display:block;font:600 38px/1.1 "Reem Kufi",sans-serif}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;max-width:560px}
+.cal span{font-size:13px;text-align:center;color:var(--mut)}
+.cal button{padding:2px;line-height:1.2;font-size:15px}.cal small{display:block;font-size:13px}
+.cal .full{background:light-dark(#0b7f87,#11737a);color:#fff}.cal .part{background:var(--mid);color:#1c1500}
+</style>
+<section id="log" hidden></section>
+<style>
+.f{display:grid;gap:6px;margin-top:22px}.f>label,.f>strong{font-weight:700}.f select{max-width:340px}
+.ch{display:flex;flex-wrap:wrap;gap:6px}.ch button{min-width:46px;padding-inline:8px}.ch [aria-pressed=true]{background:light-dark(#0b7f87,#11737a);color:#fff}
+</style>
+<section id="set" hidden></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<script id="core">
+// بيانات المصحف (طبعة 604 صفحات) ومنطق توزيع الورد
+const JS=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582,605];
+const SP=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
+const SN="الفاتحة,البقرة,آل عمران,النساء,المائدة,الأنعام,الأعراف,الأنفال,التوبة,يونس,هود,يوسف,الرعد,إبراهيم,الحجر,النحل,الإسراء,الكهف,مريم,طه,الأنبياء,الحج,المؤمنون,النور,الفرقان,الشعراء,النمل,القصص,العنكبوت,الروم,لقمان,السجدة,الأحزاب,سبأ,فاطر,يس,الصافات,ص,الزمر,غافر,فصلت,الشورى,الزخرف,الدخان,الجاثية,الأحقاف,محمد,الفتح,الحجرات,ق,الذاريات,الطور,النجم,القمر,الرحمن,الواقعة,الحديد,المجادلة,الحشر,الممتحنة,الصف,الجمعة,المنافقون,التغابن,الطلاق,التحريم,الملك,القلم,الحاقة,المعارج,نوح,الجن,المزمل,المدثر,القيامة,الإنسان,المرسلات,النبأ,النازعات,عبس,التكوير,الانفطار,المطففين,الانشقاق,البروج,الطارق,الأعلى,الغاشية,الفجر,البلد,الشمس,الليل,الضحى,الشرح,التين,العلق,القدر,البينة,الزلزلة,العاديات,القارعة,التكاثر,العصر,الهمزة,الفيل,قريش,الماعون,الكوثر,الكافرون,النصر,المسد,الإخلاص,الفلق,الناس".split(",");
+const juz=p=>{let j=30;while(JS[j-1]>p)j--;return j};
+const juzPages=j=>Array.from({length:JS[j]-JS[j-1]},(_,i)=>JS[j-1]+i);
+const surah=p=>{const a=SN.filter((_,i)=>SP[i]===p);if(a.length)return a.join("، ");let k=0;SP.forEach((s,i)=>{if(s<=p)k=i});return SN[k]};
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const toD=s=>{const[a,b,c]=s.split("-");return new Date(+a,b-1,+c,12)};
+const add=(s,n)=>{const d=toD(s);d.setDate(d.getDate()+n);return iso(d)};
+const diff=(a,b)=>Math.round((toD(b)-toD(a))/864e5);
+const DEF={base:[28,29,30].flatMap(juzPages),halves:1,rev:5,days:[0,1,2,3,4],order:"back",gate:true};
+const NEAR=7,WEAKMAX=5,TARGET=[15,5,1];
+// يعيد بناء حالة كل صفحة من السجل: until غير داخلة
+function replay(cfg,days,until){
+  const st={};cfg.base.forEach(p=>st[p]={lvl:null,last:null,got:null,h:2});
+  for(const d of Object.keys(days).sort()){
+    if(until&&d>=until)break;
+    for(const u of days[d].n||[]){const p=Math.floor(u);const s=st[p]??={lvl:null,last:null,got:d,h:0};if(s.got){s.h++;s.got=d;s.last=d}}
+    for(const[p,r]of Object.entries(days[d].r||{})){const s=st[p];if(!s)continue;s.lvl=r===0&&s.lvl?s.lvl-1:r;s.last=d}
+  }
+  return st;
+}
+function plan(cfg,days,D){
+  const st=replay(cfg,days,D),near=[],pool=[];
+  for(const k in st){const p=+k,s=st[p];(s.got&&(s.h<2||diff(s.got,D)<=NEAR)?near:pool).push(p)}
+  const score=p=>{const s=st[p];return s.lvl===null&&!s.got?1e6:diff(s.last,D)/TARGET[s.lvl??1]};
+  const by=(a,b)=>score(b)-score(a)||a-b;
+  const weak=pool.filter(p=>st[p].lvl===2).sort(by);
+  const far=weak.slice(0,Math.max(1,Math.floor(cfg.rev/2)));
+  for(const p of pool.sort(by)){if(far.length>=cfg.rev)break;if(!far.includes(p))far.push(p)}
+  far.sort((a,b)=>a-b);
+  const untested=cfg.base.filter(p=>st[p].lvl===null).length;
+  const weakN=Object.values(st).filter(s=>s.lvl===2).length;
+  const isDay=cfg.days.includes(toD(D).getDay());
+  const lock=!isDay?"day":cfg.gate&&untested?"test":weakN>=WEAKMAX?"weak":null;
+  const seq=cfg.order==="back"?Array.from({length:30},(_,i)=>30-i).flatMap(juzPages):Array.from({length:604},(_,i)=>i+1);
+  const nw=[];
+  for(const p of seq){if(nw.length>=cfg.halves)break;const h=st[p]?.h||0;for(let k=h;k<2&&nw.length<cfg.halves;k++)nw.push(p+k/2)}
+  return{st,near,far,nw,lock,untested,weakN};
+}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),DN=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+let cfg={...DEF},days={},view="today",now=iso(new Date()),D=now,sel=null,ready=false,uid=null,pend={},busy=false;
+const sb=window.supabase?.createClient(HIFZ.url,HIFZ.key,{auth:{storageKey:"hifz-auth"}});
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
+const say=t=>{$("msg").hidden=!t;$("msgt").textContent=t||""};
+const fmt=(s,o={weekday:"long",day:"numeric",month:"long"})=>toD(s).toLocaleDateString("ar-LY-u-nu-latn",o);
+const ago=(d)=>{if(!d)return"لم تُختبر بعد";const n=diff(d,now);return n<=0?"آخر مراجعة اليوم":n===1?"آخر مراجعة أمس":"آخر مراجعة قبل "+(n===2?"يومين":n<=10?n+" أيام":n+" يومًا")};
+// كل يوم صف مستقل. ما لم يصل إلى الخادم يبقى على الجهاز ويُعاد إرساله.
+const keep=()=>{ls.set("hifz-p-"+uid,pend);ls.set("hifz-c-"+uid,{cfg,days})};
+async function flush(){
+  if(busy||!uid||!sb)return;busy=true;
+  try{for(let id;(id=Object.keys(pend)[0]);){
+    const data=pend[id],{error}=await sb.from("hifz_docs").upsert({user_id:uid,id,data,updated_at:new Date().toISOString()},{onConflict:"user_id,id"});
+    if(error)throw error;
+    if(pend[id]===data)delete pend[id];
+    ls.set("hifz-p-"+uid,pend);
+  }say("")}catch(e){say("آخر تسجيل محفوظ على هذا الجهاز فقط، وسيُرفع تلقائيًا عند عودة الاتصال.")}
+  busy=false;
+}
+const saveDay=d=>{pend[d]=structuredClone(days[d]);keep();flush()};
+const saveCfg=()=>{pend.settings=structuredClone(cfg);keep();flush()};
+const btns=(p,d)=>{const v=days[d]?.r?.[p],x=ready?"":"disabled";return`<div class="rate" role="group" aria-label="تقييم الصفحة ${p}">${[["g","بلا خطأ"],["m","خطأ أو خطآن"],["b","3 فأكثر"]].map(([c,t],i)=>`<button id="r${view}${p}-${i}" class="${c}" data-r="${i}" data-p="${p}" aria-pressed="${v===i}" ${x}>${t}</button>`).join("")}</div>`};
+const row=(p,t,s,b)=>`<div class="it"><div class="num">${p}</div><div><b>${t}</b><span class="mut">${s}</span></div>${b}${sim(p)}</div>`;
+// المتشابهات: ملف لكل جزء، يُحمّل عند الحاجة
+const MU={},open=new Set();
+const esc=t=>String(t).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+function load(j){if(MU[j])return;MU[j]="wait";fetch(`mut/${j}.json`).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{MU[j]=d;draw()}).catch(()=>{MU[j]="err";draw()})}
+const ref=([s,a,b,p])=>`${SN[s-1]}، ${a===b?"الآية "+a:`الآيات ${a}-${b}`}، صفحة ${p}`;
+const ayat=x=>`<p>${x.map(([k,t])=>k===2?esc(t):`<span class="q${+k}">${esc(t)}</span>`).join(" ")}</p>`;
+function sim(p){
+  const j=juz(p);load(j);const d=MU[j];
+  if(d==="wait")return"";if(d==="err")return`<span class="mut mt">تعذر تحميل المتشابهات. أعد فتح الصفحة.</span>`;
+  const L=d[p];if(!L)return"";
+  const on=open.has(p),st=replay(cfg,days),mine=L.filter(o=>st[o[2][3]]),rest=L.filter(o=>!st[o[2][3]]);
+  const card=o=>`<div class="pr"><div class="mut">${ref(o[0])}</div>${ayat(o[1])}<div class="mut">${ref(o[2])}</div>${ayat(o[3])}</div>`;
+  let h=`<button class="mt" id="t${view}${p}" data-t="${p}" aria-expanded="${on}">${on?"إخفاء المتشابهات":"المتشابهات: "+L.length}</button>`;
+  if(on)h+=`<div class="mu"><p class="mut"><span class="q0" style="color:var(--good)">المشترك</span> بالأخضر المزرق، و<span style="color:var(--bad)">موضع الافتراق</span> بالأحمر.</p>${mine.map(card).join("")}${rest.length?mine.length?`<details><summary>مع صفحات خارج محفوظك: ${rest.length}</summary>${rest.map(card).join("")}</details>`:`<p class="mut">كلها مع صفحات خارج محفوظك.</p>${rest.map(card).join("")}`:""}</div>`;
+  return h;
+}
+function today(P){
+  const day=days[D]||{},done=day.n||[];
+  const prevN=done.length?[...new Set([...done,...P.nw])].sort((a,b)=>P.nw.indexOf(a)-P.nw.indexOf(b)):P.nw;
+  const why={day:"اليوم للمراجعة فقط حسب جدولك.",test:`الجديد متوقف حتى تختبر محفوظك كله مرة واحدة. بقي ${P.untested} صفحة. يمكنك إلغاء هذا الشرط من الإعدادات.`,weak:`الجديد متوقف: عندك ${P.weakN} صفحات ضعيفة. ثبّتها حتى تصير أقل من ${WEAKMAX}.`}[P.lock];
+  const list=a=>a.map(p=>row(p,surah(p),`الجزء ${juz(p)}، `+(P.st[p].h<2?"النصف الأول فقط":ago(P.st[p].last)),btns(p,D))).join("");
+  let h=`<h2>المراجعة</h2><p class="mut">سمّع الصفحة غيبًا، ثم سجّل عدد أخطائك. الضغط مرة ثانية يلغي التقييم. افتح المتشابهات بعد التسميع لا قبله.</p>${list(P.far)||"<p>لا يوجد محفوظ بعد. حدده من الإعدادات.</p>"}`;
+  if(P.near.length)h+=`<h2>المحفوظ حديثًا</h2><p class="mut">يُراجع يوميًا لمدة ${NEAR} أيام.</p>${list(P.near)}`;
+  h+=`<h2>الحفظ الجديد</h2>`;
+  h+=P.lock&&!done.length?`<p class="lock">${why}</p>`:prevN.map(u=>{const p=Math.floor(u);return row(p,surah(p),`الجزء ${juz(p)}، النصف ${u===p?"الأول":"الثاني"}`,`<div class="rate"><button id="n${u}" class="g" data-n="${u}" aria-pressed="${done.includes(u)}" ${ready?"":"disabled"}>${done.includes(u)?"تم حفظه":"سجّل حفظه"}</button></div>`)}).join("")||"<p>أتممت المصحف كله، والعمل الآن على المراجعة.</p>";
+  $("today").innerHTML=h;
+}
+function map(){
+  const st=replay(cfg,days),c=p=>{const s=st[p];return!s?"":s.lvl===null?"su":"s"+s.lvl};
+  const nm={"":"غير محفوظة",su:"محفوظة لم تُختبر",s0:"متقنة",s1:"متوسطة",s2:"ضعيفة"};
+  const cnt=k=>Object.keys(st).filter(p=>c(p)===k).length;
+  let h=`<h2>${Object.values(st).filter(s=>s.h>1).length} صفحة محفوظة من 604</h2><div class="key">${[["s0","--good"],["s1","--mid"],["s2","--bad"],["su","--un"]].map(([k,v])=>`<span><i style="background:var(${v})"></i>${nm[k]}: ${cnt(k)}</span>`).join("")}</div>`;
+  for(let j=1;j<=30;j++)h+=`<div class="jz"><span class="mut">${j}</span><div>${juzPages(j).map(p=>`<button id="c${p}" class="${c(p)}" data-c="${p}" aria-pressed="${sel===p}" aria-label="صفحة ${p}، ${nm[c(p)]}"></button>`).join("")}</div></div>`;
+  h+=sel?`<div id="det">${row(sel,surah(sel),`الجزء ${juz(sel)}، ${nm[c(sel)]}${st[sel]?"، "+ago(st[sel].last):""}`,st[sel]?btns(sel,D):"")}${!st[sel]||cfg.base.includes(sel)?`<button id="tb" data-b="${sel}" ${ready?"":"disabled"} style="margin-top:8px">${st[sel]?"أزلها من المحفوظ":"أضفها إلى محفوظي السابق"}</button>`:""}</div>`:`<p class="mut">اضغط أي صفحة لعرض حالتها أو تقييمها.</p>`;
+  $("map").innerHTML=h;
+}
+const status=d=>{const x=days[d],n=Object.keys(x?.r||{}).length;return{n,w:(x?.n||[]).length/2,c:!n?"":n>=cfg.rev?"full":"part"}};
+function log(){
+  const st=replay(cfg,days),have=Object.values(st).reduce((a,s)=>a+Math.min(s.h,2)/2,0);
+  let k=0,d=status(now).n?now:add(now,-1);while(status(d).n){k++;d=add(d,-1)}
+  const rate=cfg.halves/2*cfg.days.length/7,left=604-have,cyc=Math.ceil(have/cfg.rev);
+  const yrs=rate&&left?(left/rate/365.25).toFixed(1)+" سنة":left?"متوقف":"تم";
+  let s=add(now,-34);s=add(s,-toD(s).getDay());
+  let h=`<div class="fig"><div><strong>${k}</strong>أيام متتابعة</div><div><strong>${cyc}</strong>يومًا لدورة المراجعة</div><div><strong>${yrs}</strong>لختم الحفظ، دون انقطاع</div></div>`;
+  if(cyc>30)h+=`<p class="lock">دورة مراجعتك أطول من شهر، فزد صفحات المراجعة اليومية من الإعدادات قبل أن يتفلت القديم.</p>`;
+  h+=`<h2>آخر الأسابيع</h2><p class="mut">العدد السفلي هو صفحات المراجعة. اضغط يومًا لفتحه أو تعديله.</p><div class="cal">${DN.map(x=>`<span>${x.replace("ال","")}</span>`).join("")}`;
+  for(;s<=now;s=add(s,1)){const x=status(s);h+=`<button id="d${s}" class="${x.c}" data-d="${s}" aria-label="${fmt(s)}، ${x.n} صفحات">${+s.slice(8)}<small>${x.n||"-"}</small></button>`}
+  $("log").innerHTML=h+"</div>";
+}
+function set(){
+  const x=ready?"":"disabled",op=(id,k,o)=>`<select id="${id}" data-k="${k}" ${x}>${o.map(([v,t])=>`<option value="${v}" ${String(cfg[k])===String(v)?"selected":""}>${t}</option>`).join("")}</select>`;
+  $("set").innerHTML=`<div class="f"><strong>الأجزاء المحفوظة سابقًا</strong><div class="ch">${Array.from({length:30},(_,i)=>i+1).map(j=>`<button id="j${j}" data-j="${j}" aria-pressed="${juzPages(j).every(p=>cfg.base.includes(p))}" ${x}>${j}</button>`).join("")}</div></div>
+<div class="f"><label for="frev">صفحات المراجعة يوميًا</label>${op("frev","rev",[3,4,5,6,8,10,15,20,30].map(n=>[n,n+(n>10?" صفحة":" صفحات")]))}</div>
+<div class="f"><label for="fh">مقدار الحفظ الجديد</label>${op("fh","halves",[[1,"نصف صفحة"],[2,"صفحة"],[4,"صفحتان"]])}</div>
+<div class="f"><strong>أيام الحفظ الجديد</strong><div class="ch">${DN.map((n,i)=>`<button id="w${i}" data-w="${i}" aria-pressed="${cfg.days.includes(i)}" ${x}>${n}</button>`).join("")}</div></div>
+<div class="f"><label for="fo">ترتيب الحفظ</label>${op("fo","order",[["back","من الجزء 30 نزولًا"],["fwd","من البقرة تصاعديًا"]])}</div>
+<div class="f"><label for="fg">الحفظ الجديد قبل اختبار المحفوظ</label>${op("fg","gate",[["true","ممنوع حتى أختبر الكل"],["false","مسموح"]])}</div>
+<p class="mut" style="margin-top:22px">الترقيم على مصحف 604 صفحات (مصحف المدينة). إن كان مصحفك بترقيم آخر فاعتمد على اسم السورة، وقد تختلف حدود الصفحات.</p><p class="mut">المتشابهات من مشروع Quran Mutashabihat Data المبني على عمل القارئ إدريس العاصم، مضافًا إليها تشابه رُصد آليًا بين الآيات المتقاربة. ليست حصرًا لكل متشابه. نص الآيات من quran-json (CC BY 4.0).</p><button id="out" style="margin-top:16px">تسجيل الخروج</button>`;
+}
+function draw(){
+  const f=document.activeElement?.id,P=plan(cfg,days,D),day=days[D]||{};
+  const all=[...P.far,...P.near],done=all.filter(p=>day.r?.[p]!=null).length+(P.lock?0:P.nw.filter(u=>day.n?.includes(u)).length),tot=all.length+(P.lock?0:P.nw.length);
+  $("date").textContent=(D===now?"اليوم، ":"")+fmt(D);$("next").disabled=D>=now;
+  $("pct").style.width=(tot?done/tot*100:0)+"%";
+  if(ready)$("sum").textContent=tot&&done===tot?"أتممت ورد اليوم، تقبل الله منك":`أنجزت ${done} من ${tot}`;
+  for(const v of["today","map","log","set"])$(v).hidden=v!==view;
+  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.v===view));
+  ({today:()=>today(P),map,log,set})[view]();
+  if(f)$(f)?.focus({preventScroll:true});
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;const t=b.dataset;
+  if(t.v){view=t.v;draw();return}
+  if(b.id==="prev"||b.id==="next"){D=add(D,b.id==="prev"?-1:1);if(D>now)D=now;draw();return}
+  if(t.d){D=t.d;view="today";draw();scrollTo(0,0);return}
+  if(t.t){const p=+t.t;open.has(p)?open.delete(p):open.add(p);draw();return}
+  if(t.c){sel=sel===+t.c?null:+t.c;draw();return}
+  if(b.id==="out"){logout();return}
+  if(!ready)return;
+  if(t.r!=null){const d=days[D]={...days[D],r:{...days[D]?.r}};if(d.r[t.p]===+t.r)delete d.r[t.p];else d.r[t.p]=+t.r;saveDay(D)}
+  else if(t.n){const u=+t.n,n=days[D]?.n||[];days[D]={...days[D],n:n.includes(u)?n.filter(x=>x!==u):[...n,u].sort((a,b)=>a-b)};saveDay(D)}
+  else if(t.b){const p=+t.b;cfg.base=cfg.base.includes(p)?cfg.base.filter(x=>x!==p):[...cfg.base,p];saveCfg()}
+  else if(t.j){const a=juzPages(+t.j),on=a.every(p=>cfg.base.includes(p));cfg.base=cfg.base.filter(p=>!a.includes(p)).concat(on?[]:a);saveCfg()}
+  else if(t.w){const w=+t.w;cfg.days=cfg.days.includes(w)?cfg.days.filter(x=>x!==w):[...cfg.days,w];saveCfg()}
+  else return;
+  draw();
+});
+document.addEventListener("change",e=>{const k=e.target.dataset?.k;if(!k||!ready)return;const v=e.target.value;cfg[k]=k==="gate"?v==="true":k==="order"?v:+v;saveCfg();draw()});
+const apply=(id,v)=>{if(id==="settings")cfg={...DEF,...v,base:[...(v.base||DEF.base)],days:[...(v.days||DEF.days)]};else days[id]=v};
+async function pull(){
+  const rows=[];
+  for(let i=0;;i+=1000){const{data,error}=await sb.from("hifz_docs").select("id,data").order("id").range(i,i+999);if(error)throw error;rows.push(...data);if(data.length<1000)break}
+  days={};cfg={...DEF};for(const x of rows)apply(x.id,x.data);
+  for(const k in pend)apply(k,structuredClone(pend[k]));
+  keep();ready=true;
+}
+const show=on=>{$("login").hidden=on;document.querySelector("main").hidden=!on;$("nav").hidden=!on;document.querySelector(".day").hidden=!on;document.querySelector(".bar").hidden=!on;$("sum").hidden=!on};
+async function enter(id){
+  uid=id;ls.set("hifz-uid",id);pend=ls.get("hifz-p-"+id)||{};show(true);
+  try{await pull();draw();flush()}
+  catch(e){const c=ls.get("hifz-c-"+id);
+    if(c){cfg=c.cfg;days=c.days;ready=true;draw();say("لا يوجد اتصال. تعمل الآن على آخر نسخة في هذا الجهاز.")}
+    else{$("sum").textContent="";say("تعذر تحميل سجلك. تحقق من الاتصال ثم حدّث الصفحة.")}}
+}
+async function logout(){
+  await flush();if(Object.keys(pend).length){say("لا يمكن الخروج الآن: عندك تسجيل لم يُرفع بعد. اتصل بالإنترنت ثم أعد المحاولة.");return}
+  await sb.auth.signOut({scope:"local"}).catch(()=>{});
+  for(const k of["hifz-uid","hifz-p-"+uid,"hifz-c-"+uid])ls.del(k);location.reload();
+}
+async function again(){
+  const n=iso(new Date());if(n!==now){if(D===now)D=n;now=n;draw()}
+  if(!uid||busy)return;
+  await flush();if(Object.keys(pend).length)return;
+  try{await pull();say("");draw()}catch(e){}
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)again()});
+addEventListener("online",again);
+setInterval(()=>{if(Object.keys(pend).length)flush()},30000);
+$("login").addEventListener("submit",async e=>{
+  e.preventDefault();const u=$("lu").value.trim().toLowerCase();$("lb").disabled=true;$("le").textContent="جارٍ التحقق";
+  try{
+    const{data,error}=await sb.auth.signInWithPassword({email:u.includes("@")?u:u+"@"+HIFZ.domain,password:$("lp").value});
+    if(error)throw error;$("lp").value="";$("le").textContent="";await enter(data.user.id);
+  }catch(x){$("le").textContent=/invalid|credentials/i.test(x.message||"")?"اسم المستخدم أو كلمة المرور غير صحيحة.":"تعذر الاتصال بخادم الدخول. حاول بعد قليل."}
+  $("lb").disabled=false;
+});
+(async()=>{
+  show(true);draw();
+  if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+  if(!sb){show(false);$("le").textContent="تعذر تحميل مكتبة الدخول. تحقق من الاتصال ثم حدّث الصفحة.";$("lb").disabled=true;return}
+  const{data}=await sb.auth.getSession().catch(()=>({data:{}}));
+  const old=ls.get("hifz-uid");
+  if(data?.session)enter(data.session.user.id);
+  else if(!navigator.onLine&&old)enter(old);
+  else show(false);
+})();
+}
+</script>
+</body>
+</html>
