@@ -380,6 +380,9 @@ tbody td{padding:10px 12px;vertical-align:middle}
 .po-row input,.si-row input{border:1px solid var(--gray2);border-radius:6px;padding:5px 6px;font-family:'Cairo',sans-serif;font-size:11px;width:100%}
 .po-total-row,.si-total-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 40px;background:var(--green-l);border-top:2px solid var(--green)}
 .po-total-row.si5,.po-row.si5{grid-template-columns:2fr 1fr 1fr 1fr 1fr 40px}
+.qs-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px;padding:12px;background:var(--gray);border-radius:var(--radius-sm)}
+.qs-sum>div{font-size:11px;color:var(--text2)}.qs-sum b{display:block;font-size:15px;color:var(--text)}
+@media(max-width:640px){#sub-proj-quick .po-header-row{display:none}#sub-proj-quick .po-row{grid-template-columns:1fr 1fr 1fr 40px}#sub-proj-quick .po-row>div:first-child{grid-column:1/-1;padding-bottom:0}#sub-proj-quick .po-row input{font-size:14px;padding:8px}}
 .si-total-row{grid-template-columns:2fr 1fr 1fr 1fr 1fr 40px}
 .po-total-row>*,.si-total-row>*{padding:10px;font-weight:700;color:var(--green);font-size:12px}
 .divider{border:none;border-top:var(--rule);margin:16px 0}
@@ -785,7 +788,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 79</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 80</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -2880,6 +2883,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
   <div class="subnav">
     <button class="subnav-btn active" data-module="proj" onclick="showSubTab('proj','list',this)"><svg class="ic"><use href="#i-hardhat"/></svg> سجل المشاريع</button>
     <button class="subnav-btn" data-module="proj" onclick="showSubTab('proj','mat',this);pmxRender()"><svg class="ic"><use href="#i-package"/></svg> مواد المشاريع</button>
+    <button class="subnav-btn" id="qs-tab-btn" data-module="proj" onclick="showSubTab('proj','quick',this);qsShow()"><svg class="ic"><use href="#i-wrench"/></svg> خدمة سريعة</button>
   </div>
 
   <div class="subsection active" data-module="proj" id="sub-proj-list">
@@ -2933,6 +2937,65 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
         <button type="button" class="btn btn-sm" onclick="pmxClear()">مسح الفلاتر</button>
       </div>
       <div id="pmx-out"></div>
+    </div>
+  </div>
+
+  <div class="subsection" data-module="proj" id="sub-proj-quick">
+    <div class="card">
+      <div class="card-title" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><span><svg class="ic"><use href="#i-wrench"/></svg> <span id="qs-title">تسجيل خدمة سريعة</span></span>
+        <span style="font-size:11.5px;font-weight:600;color:var(--text2)">لمهمة تنتهي في يوم واحد، وحتى <bdi id="qs-max-lbl"></bdi> د.ل <button type="button" class="btn btn-sm" id="qs-max-btn" onclick="qsSetMax()">تعديل الحد</button></span></div>
+      <input type="hidden" id="qs-id">
+      <div class="alert al-info hidden" id="qs-edit-banner">أنت الآن تعدّل خدمة محفوظة. عند الحفظ يُعاد ضبط المخزون والقيود بالقيم الجديدة.</div>
+      <div class="fg fg3">
+        <div class="field"><label for="qs-client">العميل *</label><input type="text" id="qs-client" list="qs-clients-dl" autocomplete="off" placeholder="عميل سابق أو اسم جديد" onchange="qsClientChanged()"><datalist id="qs-clients-dl"></datalist></div>
+        <div class="field"><label for="qs-phone">الهاتف</label><input type="tel" id="qs-phone" dir="ltr" style="text-align:end" placeholder="09xxxxxxxx"></div>
+        <div class="field"><label for="qs-date">التاريخ</label><input type="date" id="qs-date"></div>
+        <div class="field"><label for="qs-desc">العمل المنفّذ *</label><input type="text" id="qs-desc" placeholder="مثال: معالجة تسريب في حمام"></div>
+        <div class="field"><label for="qs-loc">الموقع</label><input type="text" id="qs-loc" placeholder="المدينة أو الحي"></div>
+        <div class="field"><label for="qs-worker">من نفّذ العمل *</label><input type="text" id="qs-worker" list="qs-workers-dl" autocomplete="off" placeholder="اسم العامل" onchange="qsWorkerChanged()"><datalist id="qs-workers-dl"></datalist></div>
+      </div>
+      <div class="alert al-warning hidden" id="qs-prev" style="margin-top:12px"></div>
+
+      <div class="po-items" style="margin-top:14px">
+        <div class="po-header-row"><div>المادة</div><div>الكمية</div><div>المتوفر</div><div>التكلفة</div><div></div></div>
+        <div id="qs-rows"></div>
+      </div>
+      <button type="button" class="btn btn-blue btn-sm" onclick="qsAddRow()"><svg class="ic"><use href="#i-plus"/></svg> إضافة مادة</button>
+
+      <div class="fg fg2" style="margin-top:14px">
+        <div class="field"><label for="qs-labour">أجرة العمل (د.ل)</label><input type="number" id="qs-labour" min="0" step="0.01" inputmode="decimal" placeholder="0" oninput="qsTotals()"></div>
+        <div class="field"><label for="qs-labour-how">كيف تُدفع الأجرة؟</label><select id="qs-labour-how" onchange="qsTotals()"><option value="later">لا تُخصم الآن: ضمن كشف الأجور</option><option value="now">دُفعت الآن: تُخصم من الكاش أو الصندوق</option></select></div>
+        <div class="field"><label for="qs-trans">النقل (د.ل)</label><input type="number" id="qs-trans" min="0" step="0.01" inputmode="decimal" placeholder="0" oninput="qsTotals()"></div>
+        <div class="field"><label for="qs-trans-how">كيف يُدفع النقل؟</label><select id="qs-trans-how" onchange="qsTotals()"><option value="later">لا يُخصم الآن: ضمن مشاوير السائق</option><option value="now">دُفع الآن: يُخصم من الكاش أو الصندوق</option></select></div>
+      </div>
+      <p id="qs-labour-hint" style="font-size:11.5px;color:var(--text2);margin:8px 0 0">في كشف الأجور أو التحضير اليومي، اختر «خدمات سريعة» مكان اسم المشروع لهذا اليوم.</p>
+
+      <div class="fg fg2" style="margin-top:14px">
+        <div class="field"><label for="qs-amount">المبلغ المتفق عليه مع العميل (د.ل) *</label><input type="number" id="qs-amount" min="0" step="0.01" inputmode="decimal" oninput="qsTotals()"></div>
+        <div class="field"><label for="qs-pay">الدفع *</label><select id="qs-pay" onchange="qsTotals()"><option value="">— قُبض أم بقي دينًا؟ —</option><option value="نقداً">قُبض كاملًا</option><option value="آجل">بقي دين، كله أو بعضه</option></select></div>
+      </div>
+      <div class="fg fg2 hidden" style="margin-top:12px" id="qs-credit">
+        <div class="field"><label for="qs-paid">المقبوض الآن (د.ل)</label><input type="number" id="qs-paid" min="0" step="0.01" inputmode="decimal" placeholder="0" oninput="qsTotals()"></div>
+        <div class="field"><label for="qs-due">موعد دفع الباقي</label><input type="date" id="qs-due"></div>
+      </div>
+      <div class="field" style="margin-top:12px"><label for="qs-notes">ملاحظات داخلية</label><input type="text" id="qs-notes" placeholder="لا تظهر في فاتورة العميل"></div>
+
+      <div class="qs-sum" id="qs-sum"></div>
+      <div style="display:flex;gap:10px;margin-top:14px">
+        <button type="button" class="btn btn-navy btn-full" id="qs-save-btn" onclick="qsSave()" style="padding:14px;font-size:15px"><svg class="ic"><use href="#i-check"/></svg> حفظ الخدمة</button>
+        <button type="button" class="btn btn-red hidden" id="qs-cancel-btn" onclick="qsReset()">إلغاء</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span><svg class="ic"><use href="#i-clipboard"/></svg> الخدمات السريعة المسجّلة</span></div>
+      <div class="search-bar">
+        <input type="text" id="qs-q" placeholder="🔍 عميل أو هاتف أو موقع أو عامل" oninput="qsRender()">
+        <select id="qs-status" onchange="qsRender()" aria-label="حالة الدفع"><option value="">الكل</option><option value="due">عليها دين</option></select>
+        <label style="font-size:12px;display:inline-flex;align-items:center;gap:6px">الشهر <input type="month" id="qs-month" onchange="qsRender()" style="min-width:0"></label>
+      </div>
+      <div class="kpi-grid" id="qs-kpis"></div>
+      <div id="qs-out"></div>
     </div>
   </div>
 </div>
@@ -3563,7 +3626,7 @@ const MERGE_NAMES = { journal:'القيود', weeks:'كشوف الأجور', pro
   orders:'أوامر الشراء', transactions:'حركات المخزون', items:'الأصناف', suppliers:'الموردون', supplierPayments:'دفعات الموردين', clients:'العملاء',
   employees:'الموظفون', advances:'السلف', debts:'الديون', assets:'الأصول', users:'المستخدمون', salaryPayments:'الرواتب', salesQuotes:'عروض المبيعات',
   purchaseReturns:'مرتجعات المشتريات', estimates:'الدراسات التقديرية', payments:'مدفوعات', salesReturns:'مرتجعات المبيعات', creditLimits:'حدود الائتمان' };
-const MERGE_FIELDS = { valEst:'قيمة المشروع', cashBudgets:'الموازنات النقدية', bankAccount:'الحساب المصرفي للشركة', status:'الحالة', name:'الاسم', amount:'المبلغ', date:'التاريخ', notes:'ملاحظات', desc:'البيان', workBreakdown:'تفاصيل الأعمال',
+const MERGE_FIELDS = { svc:'تفاصيل الخدمة السريعة', quickMax:'حد الخدمة السريعة', valEst:'قيمة المشروع', cashBudgets:'الموازنات النقدية', bankAccount:'الحساب المصرفي للشركة', status:'الحالة', name:'الاسم', amount:'المبلغ', date:'التاريخ', notes:'ملاحظات', desc:'البيان', workBreakdown:'تفاصيل الأعمال',
   workers:'العمال', price:'السعر', total:'الإجمالي', qty:'الكمية', items:'البنود', client:'العميل', clientEng:'مهندس الجهة المتعاقدة', loc:'الموقع', type:'النوع', project:'المشروع', label:'الاسم',
   transferred:'نُقل للمحاسبة', costCounted:'محسوب في التكلفة', debit:'مدين', credit:'دائن', phone:'الهاتف', finalTotal:'الإجمالي النهائي', kind:'نوع المشروع', partnerModel:'نموذج المشاركة', marginPct:'هامش الربح %', partnerName:'اسم الشريك',
   workItems:'بنود الأعمال', workSteps:'خطوات العمل', materialsDetail:'مواد يدوية', quoteId:'ربط العرض', rejectReason:'سبب الرفض', stmtMaterials:'عرض المواد في المستخلص', clientStmt:'مستخلص العميل', valFirst:'التقدير الأصلي',
@@ -4141,6 +4204,7 @@ function priceLYD(item) {
 // ═══════════════════════════════════════
 const DOC_EN = {
   'فاتورة بيع': 'SALES INVOICE',
+  'فاتورة خدمة': 'SERVICE INVOICE',
   'المتبقي على المشاريع': 'OUTSTANDING PROJECT BALANCES',
   'المتبقي على المشاريع المنجزة': 'OUTSTANDING BALANCES — COMPLETED PROJECTS',
   'عرض سعر مبيعات': 'SALES QUOTATION',
@@ -4552,18 +4616,19 @@ function printInvoiceById(id, withLetterhead=true) {
     <h2>👤 بيانات العميل</h2>
     <div class="ig">
       <div><div class="il">الاسم</div><div class="iv">${inv.customerName}</div></div>
-      <div><div class="il">طريقة الدفع</div><div class="iv">${inv.paymentType}</div></div>
+      <div><div class="il">طريقة الدفع</div><div class="iv">${inv.paymentType}</div></div>${inv.svc && inv.svc.loc ? `
+      <div><div class="il">الموقع</div><div class="iv">${esc(inv.svc.loc)}</div></div>` : ''}
     </div>
-    <h2>📦 الأصناف</h2>
-    <table><thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead>
-    <tbody>${inv.items.map((i,idx)=>`<tr><td>${idx+1}</td><td><b>${i.item}</b></td><td>${i.qty} ${i.unit||''}</td><td>${fmt(i.price,2)} د.ل</td><td><b>${fmt(i.qty*i.price,2)} د.ل</b></td></tr>`).join('')}
+    <h2>${inv.svc ? '🔧 الأعمال' : '📦 الأصناف'}</h2>
+    <table><thead><tr><th>#</th><th>${inv.svc ? 'العمل' : 'الصنف'}</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead>
+    <tbody>${inv.items.map((i,idx)=>`<tr><td>${idx+1}</td><td><b>${inv.svc ? esc(inv.svc.desc) : i.item}</b></td><td>${i.qty} ${i.unit||''}</td><td>${fmt(i.price,2)} د.ل</td><td><b>${fmt(i.qty*i.price,2)} د.ل</b></td></tr>`).join('')}
     <tr class="tr"><td colspan="4">الإجمالي الكلي</td><td>${fmt(inv.totalSale,2)} د.ل</td></tr></tbody></table>
     <div class="ig" style="margin-top:14px">
       <div><div class="il">المدفوع</div><div class="iv" style="color:#1e6b3c">${fmt(inv.paidNow,2)} د.ل</div></div>
       <div><div class="il">المتبقي</div><div class="iv" style="color:${inv.remaining>0?'#c0392b':'#1e6b3c'}">${fmt(inv.remaining,2)} د.ل</div></div>
     </div>
     <div class="sig"><div class="sb">توقيع واستلام العميل</div><div class="sb">أمين الصندوق — بنترون الجبل الأخضر</div></div>`;
-  printWithLetterhead('فاتورة بيع', 'بيع مباشر من المقر', String(id).slice(-4), inv.date, body, withLetterhead);
+  printWithLetterhead(inv.svc ? 'فاتورة خدمة' : 'فاتورة بيع', inv.svc ? 'أعمال عزل ومعالجة تسريب' : 'بيع مباشر من المقر', String(id).slice(-4), inv.date, body, withLetterhead);
 }
 function setExchangeRate() {
   const val = parseFloat(document.getElementById('exchange-rate-input').value);
@@ -7252,6 +7317,7 @@ async function saveSale() {
 function editInvoice(id) {
   const inv = db.invoices.find(i=>i.id===id);
   if (!inv) return;
+  if (inv.svc) { qsEdit(id); return; }
   document.getElementById('sl-edit-id').value = id;
   document.getElementById('sl-customer-name').value = inv.customerName;
   document.getElementById('sl-customer-phone').value = inv.customerPhone||'';
@@ -7331,7 +7397,7 @@ function deleteInvoice(id) {
     alert(`⚠️ لا يمكن حذف هذه الفاتورة لأن لها ${linkedReturns.length} مرتجع مسجّل.\n\nاحذف المرتجعات أولاً من تبويب "🔄 المرتجعات"، ثم احذف الفاتورة.`);
     return;
   }
-  if (!confirm(`حذف فاتورة "${inv.customerName}"؟\n\nسيتم:\n• إعادة الكمية المباعة للمخزون\n• حذف قيد الصندوق المرتبط بها\n\n⚠️ إذا سُجّلت دفعات لاحقة على دين هذا العميل، راجع رصيده يدوياً بعد الحذف.`)) return;
+  if (!confirm(`حذف فاتورة "${inv.customerName}"؟\n\nسيتم:\n• إعادة الكمية المباعة للمخزون\n• حذف قيد الصندوق المرتبط بها${inv.svc ? '\n• حذف قيود تكلفة هذه الخدمة (مواد، وأجرة ونقل إن دُفعا منها)' : ''}\n\n⚠️ إذا سُجّلت دفعات لاحقة على دين هذا العميل، راجع رصيده يدوياً بعد الحذف.`)) return;
 
   reverseInvoiceEffects(id);
   // Remove the invoice itself
@@ -7357,6 +7423,7 @@ function getReturnedQtyForItem(invoiceId, itemName) {
 function openReturnModal(invoiceId) {
   const inv = db.invoices.find(i=>i.id===invoiceId);
   if (!inv) return;
+  if (inv.svc) { alert('هذه خدمة سريعة وليست بيع بضاعة.\nإذا رجعت مواد من الموقع، فعدّل الخدمة وأنقص الكمية، وسترجع إلى المخزون.'); return; }
   document.getElementById('ret-invoice-id').value = invoiceId;
   document.getElementById('ret-invoice-info').innerHTML =
     `<b>${inv.customerName}</b> — فاتورة #${String(inv.id).slice(-4)} بتاريخ ${inv.date}<br>` +
@@ -7540,14 +7607,14 @@ function renderInvoices() {
     return `<tr>
       <td style="font-weight:700">#${String(inv.id).slice(-4)}</td>
       <td style="white-space:nowrap">${inv.date}</td>
-      <td style="font-weight:700">${inv.customerName}</td>
+      <td style="font-weight:700">${inv.svc ? esc(inv.customerName) + ' <span class="badge b-mat">خدمة سريعة</span>' : inv.customerName}</td>
       <td style="font-weight:700;color:var(--green)">${fmt(inv.totalSale,2)}</td>
       <td><span class="badge ${cls}">${status}</span>${inv.remaining > 0.001 ? `<div style="font-size:10.5px;color:var(--red);font-weight:700;margin-top:2px;white-space:nowrap">باقي ${fmt(inv.remaining,2)}</div>` : ''}</td>
       <td><div style="display:flex;gap:4px">
         ${inv.remaining > 0.001 ? `<button class="btn btn-green btn-sm" onclick="collectInvoice(${inv.id})" title="تحصيل مبلغ من العميل على هذه الفاتورة" style="white-space:nowrap">💵 تحصيل</button>
         <button class="btn btn-sm" onclick="writeOffInvoice(${inv.id})" title="إسقاط الباقي كخصم — بدون أي مبلغ يدخل الكاش أو الصندوق" style="white-space:nowrap;background:#F4F1FA;color:#5B3F8F;border:1px solid #D9CFEC">✂️ خصم الباقي</button>` : ''}
         <button class="btn btn-blue btn-sm" onclick="editInvoice(${inv.id})" title="تعديل"><svg class="ic"><use href="#i-pencil"/></svg> </button>
-        <button class="btn btn-orange btn-sm" onclick="openReturnModal(${inv.id})" title="تسجيل مرتجع"><svg class="ic"><use href="#i-refresh"/></svg> </button>
+        ${inv.svc ? '' : `<button class="btn btn-orange btn-sm" onclick="openReturnModal(${inv.id})" title="تسجيل مرتجع"><svg class="ic"><use href="#i-refresh"/></svg> </button>`}
         <button class="btn btn-gold btn-sm" onclick="printInvoiceById(${inv.id},true)" title="طباعة بالشعار"><svg class="ic"><use href="#i-printer"/></svg> </button>
         <button class="btn btn-teal btn-sm" onclick="printInvoiceById(${inv.id},false)" title="ورقة رسمية"><svg class="ic"><use href="#i-file"/></svg> </button>
         <button class="btn btn-red btn-sm" onclick="deleteInvoice(${inv.id})" title="حذف"><svg class="ic"><use href="#i-trash"/></svg> </button>
@@ -10303,7 +10370,7 @@ function collectIntegrityFindings() {
     const nums = J.map(e=>e.num); if (new Set(nums).size !== nums.length) add('خطير','الدفتر','أرقام قيود مكررة');
     J.forEach(e => {
       if (!(e.amount > 0)) add('خطير','الدفتر',`قيد #${e.num} بمبلغ غير موجب (${e.amount})`);
-      if (e.project && !db.projects.find(p=>p.name===e.project)) {
+      if (e.project && e.project !== QS_PROJ && !db.projects.find(p=>p.name===e.project)) {
         const near_ = closestProjectName(e.project);
         add('تنبيه','الدفتر',`قيد #${e.num} (${fmt(e.amount,2)}): موسوم بمشروع غير موجود «${e.project}» — تكلفته لا تصل لأي مشروع`, near_ ? `هل تقصد «${near_}»؟ عدّل القيد أو خانة اليوم في كشف الأجور` : 'صحّح اسم المشروع');
       }
@@ -11380,6 +11447,219 @@ function pmxByProduct(all, q, period, client, hiddenStray) {
       <td style="font-weight:700">${g.qty ? `<span>${pmxQty(g.qty)} ${esc(g.unit)}</span>` : '—'}</td><td style="white-space:nowrap"><bdi>${esc(g.date || '—')}</bdi></td>
       <td style="font-size:11px">${[...g.src].map(esc).join('، ')}</td><td>${g.manual ? '<span style="font-size:11px;color:var(--text2)">غير محسوبة في التكلفة</span>' : pmxMoney(g.amount)}</td><td>${pmxBtn(x.p)}</td></tr>`))}
     <p style="font-size:11.5px;color:var(--text2);margin-top:8px">النتيجة من الصرف المسجّل في المنظومة فقط.</p>` + extra;
+}
+
+// ═══════════════════════════════════════
+// QUICK SERVICE (خدمة سريعة) — a one-day job recorded on one screen, without a project.
+// It is stored as an invoice carrying «svc», so customer debts, ageing, collections, cash budget and backups
+// already know it. inv.totalCost holds the materials only (like any sale); labour and transport live in svc,
+// and reach the journal only when they were paid from here — wage sheets and driver trips book their own.
+// ═══════════════════════════════════════
+const QS_PROJ = 'خدمات سريعة';          // the place of work to pick in the wage sheets for such a day
+const QS_ACC = 'إيرادات خدمات سريعة';
+let qsRows = [{ item: '', qty: 0 }];
+const qsEl = id => document.getElementById('qs-' + id);
+const qsNum = id => Math.max(0, r2c(parseFloat(qsEl(id).value) || 0));
+const qsMax = () => (db.quickMax > 0 ? db.quickMax : 2000);
+const qsAll = () => db.invoices.filter(i => i.svc);
+const qsCost = i => r2c((i.totalCost || 0) + (i.svc.labour || 0) + (i.svc.transport || 0));
+
+function qsShow() { if (!qsEl('date').value) qsEl('date').value = today(); qsRenderRows(); qsRender(); }
+function qsSetMax() {
+  if (!isAdminUser()) { alert('تعديل الحد للمدير فقط'); return; }
+  const raw = prompt('أعلى مبلغ للخدمة السريعة (د.ل).\nما زاد عنه تنصح المنظومة بتسجيله مشروعًا، ولا تمنع الحفظ:', String(qsMax()));
+  if (raw === null) return;
+  const v = parseFloat(raw); if (!(v > 0)) { alert('أدخل مبلغًا صحيحًا'); return; }
+  db.quickMax = v; logActivity('تعديل حد الخدمة السريعة', `${fmt(v)} د.ل`); save(); qsRender();
+}
+function qsClientChanged() {
+  const n = qsEl('client').value.trim(), box = qsEl('prev'), editId = +qsEl('id').value || 0;
+  if (n && !qsEl('phone').value) {
+    const c = getCustomerBalances().find(x => x.name === n) || {}, k = db.clients.find(x => x.name === n) || {};
+    qsEl('phone').value = c.phone || k.phone || '';
+  }
+  const old = n ? qsAll().filter(i => i.customerName === n && i.id !== editId).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] : null;
+  box.classList.toggle('hidden', !old);
+  box.innerHTML = old ? `<span>آخر خدمة لهذا العميل: <bdi>${esc(old.date)}</bdi>، ${esc(old.svc.desc)}، نفّذها ${esc(old.svc.worker)}. إن رجع التسريب نفسه ولن يدفع العميل، فاكتب المبلغ 0 لتظهر تكلفة الإصلاح.</span>` : '';
+}
+// A day worker's rate from the employee file is a starting figure for the labour; the user can change it
+function qsWorkerChanged() {
+  const e = db.employees.find(x => x.name === qsEl('worker').value.trim());
+  if (e && e.dailyRate > 0 && !qsEl('labour').value) { qsEl('labour').value = e.dailyRate; qsTotals(); }
+}
+// What this item has in stock, counting back what the service being edited already took
+function qsAvail(item) {
+  const id = +qsEl('id').value || 0;
+  return getItemQty(item.id) + (id ? db.transactions.filter(t => t.invoiceId === id && t.itemId === item.id && t.type === 'out').reduce((s, t) => s + t.qty, 0) : 0);
+}
+const qsRowCost = r => { const it = findItemByName(r.item); return it ? r2c((r.cost != null ? r.cost : priceLYD(it)) * (r.qty || 0)) : 0; };
+function qsRenderRows() {
+  qsEl('rows').innerHTML = qsRows.map((r, i) => `<div class="po-row">
+      <div><input type="text" list="inv-items-datalist" value="${esc(r.item)}" placeholder="اسم المادة" aria-label="المادة" onchange="qsItem(${i},this.value)"></div>
+      <div><input type="number" value="${esc(r.qty || '')}" min="0" step="any" inputmode="decimal" placeholder="الكمية" aria-label="الكمية" oninput="qsRows[${i}].qty=parseFloat(this.value)||0;qsTotals()"></div>
+      <div id="qs-av-${i}" style="font-size:11px"></div><div id="qs-co-${i}" style="font-size:11px;font-weight:700"></div>
+      <div style="text-align:center"><button type="button" onclick="qsDelRow(${i})" aria-label="حذف المادة" style="background:var(--red-l);color:var(--red);border:none;border-radius:6px;width:28px;height:28px;cursor:pointer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    </div>`).join('');
+  qsTotals();
+}
+function qsItem(i, v) { qsRows[i].item = v; delete qsRows[i].cost; qsRenderRows(); }
+function qsAddRow() { qsRows.push({ item: '', qty: 0 }); qsRenderRows(); }
+function qsDelRow(i) { qsRows.splice(i, 1); if (!qsRows.length) qsRows.push({ item: '', qty: 0 }); qsRenderRows(); }
+function qsTotals() {
+  let mats = 0;
+  qsRows.forEach((r, i) => {
+    const it = findItemByName(r.item), av = qsEl('av-' + i), co = qsEl('co-' + i); if (!av) return;
+    if (!it) { av.textContent = r.item.trim() ? 'غير موجودة في المخزون' : '—'; av.style.color = r.item.trim() ? 'var(--red)' : 'var(--text2)'; co.textContent = '—'; return; }
+    const have = qsAvail(it), over = (r.qty || 0) > have + 1e-9;
+    av.innerHTML = `متوفر <bdi>${fmt(have, 1)}</bdi> ${esc(it.unit || '')}`; av.style.color = over ? 'var(--red)' : 'var(--text2)'; av.style.fontWeight = over ? '700' : '400';
+    const c = qsRowCost(r); co.innerHTML = `<bdi>${fmt(c, 2)}</bdi> د.ل`; mats += c;
+  });
+  const amount = qsNum('amount'), lab = qsNum('labour'), tr = qsNum('trans'), cost = r2c(mats + lab + tr), net = r2c(amount - cost), pay = qsEl('pay').value;
+  qsEl('credit').classList.toggle('hidden', pay !== 'آجل');
+  qsEl('labour-hint').classList.toggle('hidden', qsEl('labour-how').value !== 'later');
+  const cell = (l, v, c) => `<div>${l}<b${c ? ` style="color:var(--${c})"` : ''}><bdi>${fmt(v, 2)}</bdi> د.ل</b></div>`;
+  qsEl('sum').innerHTML = cell('المواد', mats) + cell('الأجرة والنقل', lab + tr) + cell('إجمالي التكلفة', cost)
+    + cell(net < 0 ? 'خسارة' : 'الربح المتوقع', Math.abs(net), net < 0 ? 'red' : 'green')
+    + (pay === 'آجل' ? cell('يبقى دينًا', Math.max(0, amount - qsNum('paid')), 'orange') : '');
+}
+function qsReset() {
+  ['id', 'client', 'phone', 'desc', 'loc', 'worker', 'labour', 'trans', 'amount', 'pay', 'paid', 'due', 'notes'].forEach(k => qsEl(k).value = '');
+  qsEl('labour-how').value = qsEl('trans-how').value = 'later'; qsEl('date').value = today();
+  qsRows = [{ item: '', qty: 0 }]; qsEditUi(false); qsClientChanged(); qsRenderRows();
+}
+function qsEditUi(on) {
+  qsEl('title').textContent = on ? 'تعديل خدمة سريعة' : 'تسجيل خدمة سريعة';
+  qsEl('edit-banner').classList.toggle('hidden', !on); qsEl('cancel-btn').classList.toggle('hidden', !on);
+  qsEl('save-btn').innerHTML = `<svg class="ic"><use href="#i-check"/></svg> ${on ? 'حفظ التعديلات' : 'حفظ الخدمة'}`;
+}
+function qsEdit(id) {
+  const inv = db.invoices.find(i => i.id === id); if (!inv || !inv.svc) return;
+  if (!userHasAccess('projects')) { alert('هذه خدمة سريعة، وتعديلها من قسم المشاريع. حسابك لا يفتح هذا القسم.'); return; }
+  const s = inv.svc, set = (k, v) => { qsEl(k).value = v == null ? '' : v; };
+  set('id', id); set('client', inv.customerName); set('phone', inv.customerPhone); set('date', inv.date); set('desc', s.desc); set('loc', s.loc); set('worker', s.worker);
+  set('labour', s.labour || ''); set('labour-how', s.labourPaid ? 'now' : 'later'); set('trans', s.transport || ''); set('trans-how', s.transportPaid ? 'now' : 'later');
+  set('amount', inv.totalSale); set('pay', inv.paymentType); set('paid', r2c(invoiceSaleCash(id))); set('due', inv.dueDate); set('notes', inv.notes);
+  qsRows = s.mats.length ? s.mats.map(m => ({ item: m.item, qty: m.qty, cost: m.cost })) : [{ item: '', qty: 0 }];
+  qsEditUi(true);
+  if (mCurrent() !== 'projects') showSec('projects', mSecBtn('projects'));
+  showSubTab('proj', 'quick', document.getElementById('qs-tab-btn'));
+  qsClientChanged(); qsRenderRows(); window.scrollTo(0, 0);
+}
+
+let qsBusy = false;
+async function qsSave() {
+  if (qsBusy) return;
+  qsBusy = true; try { await qsSaveNow(); } finally { qsBusy = false; }
+}
+async function qsSaveNow() {
+  const v = k => qsEl(k).value.trim(), bad = (msg, k) => { alert(msg); if (k) qsEl(k).focus(); };
+  const editId = +v('id') || 0, find = () => (editId ? db.invoices.find(i => i.id === editId) : null);
+  let old = find();
+  if (editId && !old) { bad('هذه الخدمة حُذفت من جهاز آخر، فلا يمكن تعديلها.'); return; }
+  const client = v('client'), desc = v('desc'), worker = v('worker'), date = v('date') || today(), pay = v('pay');
+  if (!client) return bad('اكتب اسم العميل', 'client');
+  if (!desc) return bad('اكتب العمل المنفّذ، فهو يظهر في فاتورة العميل', 'desc');
+  if (!worker) return bad('اكتب اسم من نفّذ العمل', 'worker');
+  if (periodGuard(date, 'تسجيل خدمة') || (old && periodGuard(old.date, 'تعديل هذه الخدمة'))) return;
+
+  // materials: one line per item, all checked before anything changes
+  const used = qsRows.filter(r => r.item.trim() || r.qty > 0), need = new Map();
+  for (const r of used) {
+    const it = findItemByName(r.item);
+    if (!it) return bad(`المادة «${r.item || 'بلا اسم'}» غير موجودة في المخزون. اخترها من القائمة أو أضفها إلى المخزون أولًا.`);
+    if (!(r.qty > 0)) return bad(`اكتب كمية «${it.name}»`);
+    const cost = r.cost != null ? r.cost : priceLYD(it), m = need.get(it.id);
+    if (m) { m.cost = (m.cost * m.qty + cost * r.qty) / (m.qty + r.qty); m.qty += r.qty; } else need.set(it.id, { it, qty: r.qty, cost });
+  }
+  const stockShort = () => [...need.values()].find(m => m.qty > qsAvail(m.it) + 1e-9);
+  const short = stockShort();
+  if (short) return bad(`الكمية المطلوبة من «${short.it.name}» (${fmt(short.qty, 1)}) أكبر من المتوفر (${fmt(qsAvail(short.it), 1)}).`);
+
+  if (v('amount') === '') return bad('اكتب المبلغ المتفق عليه. إن كانت الخدمة مجانية فاكتب 0.', 'amount');
+  const amount = qsNum('amount'), labour = qsNum('labour'), transport = qsNum('trans');
+  if (amount > 0 && !pay) return bad('اختر: هل قُبض المبلغ أم بقي دينًا؟', 'pay');
+  const payType = amount > 0 ? pay : 'نقداً', paid = payType === 'نقداً' ? amount : qsNum('paid');
+  if (paid > amount + 0.001) return bad('المقبوض أكبر من المبلغ المتفق عليه', 'paid');
+  const labourNow = labour > 0 && v('labour-how') === 'now', transNow = transport > 0 && v('trans-how') === 'now';
+  if (labourNow && permOn('nopay') && !(old && old.svc.labourPaid && old.svc.labour === labour)) { permDeny('صرف الأجور ممنوع'); return; }
+  const settled = o => (o ? r2c(Math.max(0, (o.paidNow || 0) - invoiceSaleCash(o.id)) + (o.writtenOff || 0)) : 0);   // collected or written off after the service was saved
+  if (paid + settled(old) > amount + 0.001) return bad(`سُجّل على هذه الخدمة تحصيل أو خصم لاحق بقيمة ${fmt(settled(old), 2)} د.ل، فلا يصح أن يقل المبلغ عن ${fmt(paid + settled(old), 2)} د.ل. راجع المبلغ والمقبوض الآن.`, 'amount');
+
+  if (!need.size && !confirm('لم تُسجَّل أي مادة في هذه الخدمة.\nإذا خرجت مواد من المخزن ولم تُسجَّل، فسيبقى المخزون في المنظومة أعلى من الواقع.\n\nهل نُفِّذت الخدمة فعلًا بلا مواد؟')) return;
+  if (amount > qsMax() && !(old && old.totalSale === amount) && !confirm(`المبلغ ${fmt(amount)} د.ل أكبر من حد الخدمة السريعة (${fmt(qsMax())} د.ل).\nالأفضل تسجيل هذا العمل مشروعًا لمتابعة مراحله ودفعاته.\n\nحفظه خدمة سريعة رغم ذلك؟`)) return;
+  if (amount === 0 && !confirm('المبلغ 0، أي إن الخدمة مجانية وتُسجَّل تكلفتها فقط.\n\nمتابعة؟')) return;
+  const due = r2c(amount - paid - settled(old)), limit = getCustomerCreditLimit(client);
+  if (due > 0.01 && limit > 0) {
+    const b = getCustomerBalances().find(c => c.name === client), cur = Math.max(0, (b ? b.balance : 0) - (old && old.customerName === client ? old.remaining : 0));
+    if (cur + due > limit && !confirm(`سيصبح دين ${client} ${fmt(cur + due)} د.ل، وحد ائتمانه ${fmt(limit)} د.ل.\n\nمتابعة؟`)) return;
+  }
+
+  let inAcc = '', outAcc = '';
+  if (paid > 0) { inAcc = await askPayAccount(`خدمة سريعة — ${client}`, paid, 'in', old && old.payAccount); if (!inAcc) return; }
+  const outNow = r2c((labourNow ? labour : 0) + (transNow ? transport : 0));
+  if (outNow > 0) { outAcc = await askPayAccount(`${[labourNow && 'أجرة ' + worker, transNow && 'نقل'].filter(Boolean).join(' + ')} — خدمة ${client}`, outNow, 'out', old && old.svc.costAccount); if (!outAcc) return; }
+
+  // the data may have been refreshed from the cloud while the account was being chosen
+  old = find();
+  if ((editId && !old) || stockShort() || paid + settled(old) > amount + 0.001) { alert('تغيّرت البيانات من جهاز آخر أثناء الحفظ، ولم يُحفظ شيء. راجع الخدمة واحفظ من جديد.'); refreshAll(); qsRenderRows(); return; }
+  const laterPaid = old ? r2c(Math.max(0, (old.paidNow || 0) - invoiceSaleCash(editId))) : 0, wo = (old && old.writtenOff) || 0;
+  if (old) { reverseInvoiceEffects(editId); db.invoices = db.invoices.filter(i => i.id !== editId); }
+
+  const id = editId || Date.now(), ref = `خدمة #${String(id).slice(-4)}`;
+  const mats = [...need.values()].map(m => ({ item: m.it.name, qty: m.qty, unit: m.it.unit || '', cost: m.cost }));
+  const matCost = r2c(mats.reduce((s, m) => s + m.qty * m.cost, 0));
+  const inv = {
+    id, date, customerName: client, customerPhone: v('phone'), paymentType: payType, project: '', dueDate: payType === 'آجل' ? v('due') : '',
+    items: [{ item: 'خدمة سريعة', qty: 1, unit: 'خدمة', cost: matCost, price: amount }],
+    totalCost: matCost, totalSale: amount, profit: r2c(amount - matCost),
+    paidNow: r2c(paid + laterPaid), writtenOff: wo, remaining: Math.max(0, r2c(amount - paid - laterPaid - wo)), notes: v('notes'),
+    svc: { desc, loc: v('loc'), worker, mats, labour, labourPaid: labourNow, transport, transportPaid: transNow }
+  };
+  if (inAcc) inv.payAccount = inAcc;
+  if (outAcc) inv.svc.costAccount = outAcc;
+  db.invoices.push(inv);
+  [...need.values()].forEach((m, k) => db.transactions.push({ id: Date.now() + k + Math.random(), itemId: m.it.id, itemName: m.it.name, type: 'out', qty: m.qty, price: m.cost, date, notes: `خدمة سريعة لـ ${client} (${ref})`, invoiceId: id }));
+  const book = (text, dr, cr, amt, extra) => { if (!(amt > 0.004)) return; addJournalEntry(text, dr, cr, r2c(amt), date, ref); Object.assign(db.journal[db.journal.length - 1], { invoiceId: id }, extra); };
+  book(`خدمة سريعة - ${client}`, inAcc, QS_ACC, paid);
+  book(`خدمة سريعة آجلة - ${client}`, 'ذمم عملاء', QS_ACC, amount - paid, { arSale: true });
+  book(`مواد خدمة سريعة - ${client}`, 'مصاريف مواد', 'المخزون', matCost);
+  if (labourNow) book(`أجرة خدمة سريعة - ${worker} (${client})`, 'مصاريف الأجور', outAcc, labour);
+  if (transNow) book(`نقل خدمة سريعة - ${client}`, 'مصاريف نقل وتنقل', outAcc, transport);
+
+  logActivity(editId ? 'تعديل خدمة سريعة' : 'تسجيل خدمة سريعة', `${client}: ${desc} — ${fmt(amount, 2)} د.ل`);
+  save(); qsReset(); refreshAll();
+  const net = r2c(amount - qsCost(inv));
+  alert(`✅ حُفظت الخدمة\n• المواد: ${mats.length ? 'خُصمت من المخزون' : 'لا مواد'}\n• ${inv.remaining > 0.001 ? `الدين على ${client}: ${fmt(inv.remaining, 2)} د.ل` : amount > 0 ? 'المبلغ مقبوض كاملًا' : 'خدمة مجانية'}\n• ${net < 0 ? 'خسارة' : 'ربح'} الخدمة: ${fmt(Math.abs(net), 2)} د.ل`);
+}
+
+function qsRender() {
+  const tab = document.getElementById('sub-proj-quick'); if (!tab) return;
+  qsEl('max-lbl').textContent = fmt(qsMax()); qsEl('max-btn').classList.toggle('hidden', !isAdminUser());
+  if (!tab.classList.contains('active')) return;
+  const dl = (k, a) => { qsEl(k).innerHTML = [...new Set(a.map(x => String(x || '').trim()).filter(Boolean))].map(n => `<option value="${esc(n)}"></option>`).join(''); };
+  dl('clients-dl', getCustomerBalances().map(c => c.name).concat(db.clients.map(c => c.name)));
+  dl('workers-dl', db.employees.map(e => e.name));
+  const toks = ppNorm(qsEl('q').value).split(' ').filter(Boolean), mon = qsEl('month').value, due = qsEl('status').value === 'due';
+  const list = qsAll().filter(i => (!mon || String(i.date).slice(0, 7) === mon) && (!due || i.remaining > 0.001)
+    && toks.every(t => ppNorm([i.customerName, i.customerPhone, i.svc.loc, i.svc.worker, i.svc.desc].join(' ')).includes(t)))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.id - a.id);
+  const sum = f => r2c(list.reduce((s, i) => s + f(i), 0)), net = sum(i => i.totalSale - (i.writtenOff || 0) - qsCost(i));
+  const kpi = (c, l, v) => `<div class="kpi k-${c}"><div class="kl">${l}</div><div class="kv"><bdi>${v}</bdi></div></div>`;
+  qsEl('kpis').innerHTML = kpi('navy', 'عدد الخدمات', list.length) + kpi('blue', 'المبالغ المتفق عليها (د.ل)', fmt(sum(i => i.totalSale)))
+    + kpi(net < 0 ? 'red' : 'green', `${net < 0 ? 'الخسارة' : 'الربح'} بعد المواد والأجرة والنقل (د.ل)`, fmt(Math.abs(net))) + kpi('orange', 'دين لم يُحصَّل (د.ل)', fmt(sum(i => i.remaining || 0)));
+  const sm = t => `<div style="font-size:11px;color:var(--text2);font-weight:400">${t}</div>`, m = x => `<bdi>${fmt(x, 2)}</bdi>`;
+  qsEl('out').innerHTML = !list.length ? '<p style="text-align:center;padding:20px;color:var(--text2)">لا توجد خدمات بهذا الاختيار</p>'
+    : `<div class="tw"><table><thead><tr><th>التاريخ</th><th>العميل</th><th>العمل</th><th>المبلغ</th><th>التكلفة</th><th>الربح</th><th>الدفع</th><th>إجراءات</th></tr></thead><tbody>${list.map(i => {
+      const s = i.svc, c = qsCost(i), n = r2c(i.totalSale - (i.writtenOff || 0) - c), owes = i.remaining > 0.001;
+      return `<tr><td style="white-space:nowrap"><bdi>${esc(i.date)}</bdi></td>
+        <td><div><b>${esc(i.customerName)}</b>${sm([i.customerPhone && `<bdi>${esc(i.customerPhone)}</bdi>`, esc(s.loc)].filter(Boolean).join(' • '))}</div></td>
+        <td><div>${esc(s.desc)}${sm(`${esc(s.worker)}${s.mats.length ? ' • ' + s.mats.map(x => `<span style="unicode-bidi:isolate">${fmt(x.qty, 1)} ${esc(x.unit)} <bdi>${esc(x.item)}</bdi></span>`).join('، ') : ' • بلا مواد'}`)}</div></td>
+        <td style="font-weight:700">${m(i.totalSale)}</td><td>${m(c)}</td><td style="font-weight:700;color:var(--${n < 0 ? 'red' : 'green'})">${m(n)}</td>
+        <td><div><span class="badge ${owes ? (i.paidNow > 0 ? 'b-partial' : 'b-unpaid') : 'b-paid'}">${i.totalSale > 0 ? (owes ? 'باقي ' + m(i.remaining) : 'مدفوع') : 'مجانية'}</span></div></td>
+        <td><div style="display:flex;gap:4px;flex-wrap:wrap">${owes ? `<button class="btn btn-green btn-sm" onclick="collectInvoice(${i.id})">تحصيل</button>` : ''}
+          <button class="btn btn-blue btn-sm" onclick="qsEdit(${i.id})" title="تعديل" aria-label="تعديل"><svg class="ic"><use href="#i-pencil"/></svg></button>
+          <button class="btn btn-gold btn-sm" onclick="printInvoiceById(${i.id},true)" title="طباعة فاتورة العميل" aria-label="طباعة"><svg class="ic"><use href="#i-printer"/></svg></button>
+          <button class="btn btn-red btn-sm" onclick="deleteInvoice(${i.id})" title="حذف" aria-label="حذف"><svg class="ic"><use href="#i-trash"/></svg></button></div></td></tr>`; }).join('')}</tbody></table></div>`;
 }
 
 function printProjectMaterials(projectName, withLetterhead=true) {
@@ -13948,13 +14228,15 @@ function mrCalc(m){
   const act={}; const P=n=>act[n]||(act[n]={name:n,rec:0,wages:0,other:0});
   pp.forEach(p=>P(p.projectName).rec+=p.amount);
   J.forEach(e=>{ if(!e.project||L(e.debit))return; const t=finTypeOf(e.debit); if(t!=='expense'&&t!=='cogs'&&e.debit!=='المخزون')return;
+    if(e.project===QS_PROJ)return;   // wages of quick services: shown in the wage split, not as a project
     if(e.debit==='مصاريف الأجور')P(e.project).wages+=e.amount; else P(e.project).other+=e.amount; });
   const projAct=Object.values(act).map(x=>{const p=(db.projects||[]).find(q=>q.name===x.name)||{};
     return Object.assign(x,{status:p.status||'—',valEst:+p.valEst||0,recAll:calcProjectReceived(x.name)});}).sort((a,b)=>(b.rec+b.wages+b.other)-(a.rec+a.wages+a.other));
   const st=k=>(db.projects||[]).filter(p=>p.status===k).length;
   // direct sales
   const inv=(db.invoices||[]).filter(i=>inM(i.date));
-  const sales={n:inv.length,v:inv.reduce((t,i)=>t+(+i.totalSale||0),0),paid:inv.reduce((t,i)=>t+(+i.paidNow||0),0),profit:inv.reduce((t,i)=>t+(+i.profit||0),0)};
+  const sales={n:inv.length,v:inv.reduce((t,i)=>t+(+i.totalSale||0),0),paid:inv.reduce((t,i)=>t+(+i.paidNow||0),0),profit:inv.reduce((t,i)=>t+(+i.profit||0),0),
+    qn:inv.filter(i=>i.svc).length,qv:inv.filter(i=>i.svc).reduce((t,i)=>t+(+i.totalSale||0),0)};
   // obligations at month end
   const debts=(db.debts||[]).filter(d=>!d.date||d.date<=to).map(d=>{const paid=(d.payments||[]).filter(p=>!p.date||p.date<=to).reduce((t,p)=>t+(+p.amount||0),0);
     const paidM=(d.payments||[]).filter(p=>inM(p.date)).reduce((t,p)=>t+(+p.amount||0),0);
@@ -13996,7 +14278,7 @@ function mrHtml(r,prev,inApp){
       r.projAct.map(p=>`<tr><td><b>${E(p.name)}</b></td><td>${E(String(p.status).replace(/[^\u0600-\u06FF ]/g,'').trim()||'—')}</td><td>${F(p.rec)}</td><td>${F(p.wages)}</td><td>${F(p.other)}</td><td>${p.valEst?F(Math.max(0,p.valEst-p.recAll)):'—'}</td></tr>`),
       `<tr class="tr"><td colspan="2">الإجمالي</td><td>${F(r.projAct.reduce((t,p)=>t+p.rec,0))}</td><td>${F(r.projAct.reduce((t,p)=>t+p.wages,0))}</td><td>${F(r.projAct.reduce((t,p)=>t+p.other,0))}</td><td>${F(r.projAct.reduce((t,p)=>t+(p.valEst?Math.max(0,p.valEst-p.recAll):0),0))}</td></tr>`)
       +`<p style="font-size:11px;color:#777;margin:6px 0 0">يظهر هنا فقط المشاريع التي لها حركة في هذا الشهر. المواد المسحوبة من المخزون لا تظهر في «مصاريف أخرى».</p>`:'<p>لا توجد حركة على المشاريع هذا الشهر.</p>')));
-  if(r.sales.n) out.push(sec('🧾 المبيعات المباشرة',tbl(['المؤشر','القيمة'],[`<tr><td>عدد الفواتير</td><td>${r.sales.n}</td></tr>`,`<tr><td>قيمة المبيعات</td><td>${F(r.sales.v)}</td></tr>`,`<tr><td>المحصّل نقداً عند البيع</td><td>${F(r.sales.paid)}</td></tr>`,`<tr><td>ربح المبيعات (قيمة البيع − التكلفة)</td><td>${F(r.sales.profit)}</td></tr>`])));
+  if(r.sales.n) out.push(sec('🧾 المبيعات المباشرة',tbl(['المؤشر','القيمة'],[`<tr><td>عدد الفواتير</td><td>${r.sales.n}</td></tr>`,`<tr><td>قيمة المبيعات</td><td>${F(r.sales.v)}</td></tr>`,r.sales.qn?`<tr><td>منها خدمات سريعة (${r.sales.qn})</td><td>${F(r.sales.qv)}</td></tr>`:'',`<tr><td>المحصّل نقداً عند البيع</td><td>${F(r.sales.paid)}</td></tr>`,`<tr><td>ربح المبيعات (قيمة البيع − التكلفة)</td><td>${F(r.sales.profit)}</td></tr>`])));
   if(r.debts.length) out.push(sec('📉 الديون على الشركة في نهاية الشهر',tbl(['الدائن','المسدّد هذا الشهر','المتبقي'],r.debts.map(d=>`<tr><td>${E(d.name)}</td><td>${F(d.paidM)}</td><td>${F(d.rem)}</td></tr>`),`<tr class="tr"><td>الإجمالي</td><td>${F(r.debts.reduce((t,d)=>t+d.paidM,0))}</td><td>${F(r.debts.reduce((t,d)=>t+d.rem,0))}</td></tr>`)));
   const notes=[];
   if(r.transfers>0.005) notes.push(`تحويلات داخلية بين الصندوق والنقدية بقيمة ${F(r.transfers)} لم تُحسب وارداً ولا صادراً.`);
@@ -14327,7 +14609,7 @@ function renderWagesProjectsDatalist() {
     );
   });
 
-  const names = [...new Set([...active, ...inUse])].sort();
+  const names = [...new Set([...active, ...inUse, QS_PROJ])].sort();
   el.innerHTML = names.map(n=>`<option value="${esc(n)}"></option>`).join('');
 
   const hint = document.getElementById('wages-projects-hint');
@@ -14341,7 +14623,7 @@ function renderWagesProjectsDatalist() {
 
 // Clear day cells whose text doesn't match any real project (typos, notes, day names)
 function cleanInvalidDayEntries() {
-  const realNames = new Set(db.projects.map(p => (p.name||'').trim()));
+  const realNames = new Set([QS_PROJ, ...db.projects.map(p => (p.name||'').trim())]);
   const bad = [];
   db.weeks.forEach((w,wi) => w.workers.forEach((wk,ki) =>
     Object.entries(wk.days||{}).forEach(([k,v]) => {
@@ -14612,7 +14894,7 @@ function attProjGroups(week, cur, ctx) {
   const pByName = {}; (db.projects || []).forEach(p => pByName[p.name] = p);
   const idleCut = attShift(attDate, -30);
   const g = { wk: [], loc: [], rest: [], idle: [] };
-  all.forEach(n => {
+  all.filter(n => n !== QS_PROJ).forEach(n => {
     const p = pByName[n] || {};
     if (used[n]) g.wk.push(n);
     else if (loc && ((p.loc || '').includes(loc) || n.includes(loc))) g.loc.push(n);
@@ -14621,7 +14903,7 @@ function attProjGroups(week, cur, ctx) {
   });
   g.wk.sort((a, b) => used[b] - used[a]);
   ['loc','rest','idle'].forEach(k => g[k].sort((a, b) => a.localeCompare(b, 'ar')));
-  return [['⭐ مواقع هذا الأسبوع', g.wk], [`📍 مشاريع ${loc}`, g.loc], ['🔄 مشاريع جارية أخرى', g.rest], ['💤 لم يُعمل فيها منذ 30 يوماً', g.idle]].filter(x => x[1].length);
+  return [['⭐ مواقع هذا الأسبوع', g.wk], [`📍 مشاريع ${loc}`, g.loc], ['🔄 مشاريع جارية أخرى', g.rest], ['💤 لم يُعمل فيها منذ 30 يوماً', g.idle], ['🔧 بلا مشروع', [QS_PROJ]]].filter(x => x[1].length);
 }
 function attProjOptions(week, cur, ctx) {
   const o = n => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`;
@@ -14893,7 +15175,7 @@ function mobChk(r, i, lock) {
 function mobProjSel(r, i, lock) {
   return (lock && !r.proj ? '—' : `<select class="mob-proj" data-i="${i}" ${r.done || (r.wk && r.wk.transferred) ? 'disabled' : ''}>
             ${r.cands.length > 1 ? `<optgroup label="📍 في نفس الموقع">${r.cands.map(c => `<option ${c === r.proj ? 'selected' : ''}>${esc(c)}</option>`).join('')}</optgroup>` : ''}
-            <optgroup label="${r.cands.length > 1 ? 'مشروع آخر' : 'المشاريع'}">${[...new Set([r.proj, ...attProjectNames()])].filter(n => n && !(r.cands.length > 1 && r.cands.includes(n))).map(n => `<option ${n === r.proj ? 'selected' : ''}>${esc(n)}</option>`).join('')}</optgroup></select>`)
+            <optgroup label="${r.cands.length > 1 ? 'مشروع آخر' : 'المشاريع'}">${[...new Set([r.proj, ...attProjectNames(), QS_PROJ])].filter(n => n && !(r.cands.length > 1 && r.cands.includes(n))).map(n => `<option ${n === r.proj ? 'selected' : ''}>${esc(n)}</option>`).join('')}</optgroup></select>`)
     + (r.engP ? `<div class="mob-eng">👷 غيّره ${esc(r.eng && r.eng.by ? 'م. ' + r.eng.by : 'المهندس')}</div>` : '');
 }
 function mobDecSel(r, i, lock) {
@@ -15682,7 +15964,7 @@ async function transferWeekToJournal(wIdx) {
   if (keys.length===0) { alert('لا توجد أجور مستلمة في هذا الأسبوع'); return; }
 
   // A typo in a day cell would book the wage against a project that does not exist
-  const unknownProj = keys.filter(k => !db.projects.some(p => p.name === k));
+  const unknownProj = keys.filter(k => k !== QS_PROJ && !db.projects.some(p => p.name === k));
   if (unknownProj.length) {
     const hints = unknownProj.map(k => { const n = closestProjectName(k); return `• «${k}»${n ? ` ← هل تقصد «${n}»؟` : ''}`; }).join('\n');
     if (!confirm(`⚠️ أسماء في الكشف لا تطابق أي مشروع:\n\n${hints}\n\nستُسجَّل أجورها لكنها لن تظهر ضمن تكلفة أي مشروع.\n\nالأفضل: إلغاء، وتصحيح الأسماء (الخانات الحمراء) ثم النقل.\n\nالمتابعة رغم ذلك؟`)) return;
@@ -17506,6 +17788,7 @@ function refreshAll() {
   renderCashflowChart();
   renderProjectsList();
   try { pmxRender(); } catch (e) { console.error('project materials render failed', e); }
+  try { qsRender(); } catch (e) { console.error('quick services render failed', e); }
   renderDebtsList();
   renderAssetsList();
   renderBalanceSheet();
