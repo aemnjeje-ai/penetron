@@ -788,7 +788,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 80</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 81</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -4505,29 +4505,38 @@ function buildSupplierRequestText(id) {
   const o = db.orders.find(x=>x.id===id);
   if (!o) return '';
   const items = (o.items||[]).filter(i=>(i.item||'').trim() && i.qty>0);
-  // Put the quantity on its own line: mixing Arabic and Latin on one line
-  // makes WhatsApp reorder the text and the numbers become unreadable.
+  // WhatsApp is plain text, so the layout must survive mixed Arabic/Latin lines:
+  // - RLM starts each item line so its number stays at the right edge; LRM keeps a
+  //   trailing symbol of a Latin name in place.
+  // - No emoji or arrows: they reached the chat as "�" through the wa.me link.
+  // - "1-" and not "1." because WhatsApp turns "1." into its own list format.
+  const RLM = '\u200F', LRM = '\u200E';
+  const dmy = d => /^\d{4}-\d{2}-\d{2}$/.test(d||'') ? d.split('-').reverse().join('/') : (d||'');
+  // Not fmt(): it rounded 2.5 to 3, and its "1.500" can be read as one and a half.
+  const qty = q => String(Math.round(q * 100) / 100);
   const itemLines = [];
   items.forEach((i,n)=>{
-    itemLines.push(`${n+1}) ${i.item}`);
-    itemLines.push(`     ⬅ الكمية: ${fmt(i.qty,0)} ${i.unit||''}`.trimEnd());
+    const name = i.item.trim().replace(/\s+/g,' ').replace(/\*/g,'×');
+    itemLines.push(`${RLM}${n+1}- *${name}${/[\u0600-\u06FFA-Za-z0-9)]$/.test(name) ? '' : LRM}*`);
+    itemLines.push(`الكمية: *${`${qty(i.qty)} ${i.unit||''}`.trim()}*`, '');
   });
 
   const lines = [
     'السلام عليكم ورحمة الله',
     '',
-    '*طلب مواد — بنترون الجبل الأخضر*',
-    `التاريخ: ${o.date}`,
-    o.project ? `المشروع: ${o.project}` : '',
+    '*طلب مواد*',
+    'بنترون الجبل الأخضر',
+    `التاريخ: ${dmy(o.date)}`,
+    o.project ? `المشروع: ${o.project}` : null,
     '',
-    `*المواد المطلوبة (${items.length}):*`,
+    `المواد المطلوبة: ${items.length}`,
+    '',
     ...itemLines,
-    '',
-    o.delivery ? `التسليم المطلوب: ${o.delivery}` : '',
-    o.notes ? `ملاحظات: ${o.notes}` : '',
+    o.delivery ? `التسليم المطلوب: ${dmy(o.delivery)}` : null,
+    o.notes ? `ملاحظات: ${o.notes}` : null,
     '',
     'وشكراً لتعاونكم'
-  ];
+  ].filter(l => l !== null);
   return lines.join('\n').replace(/\n{3,}/g,'\n\n');
 }
 
