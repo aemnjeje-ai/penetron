@@ -788,7 +788,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 82</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 83</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -1138,7 +1138,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
         <div class="field"><label>تاريخ التسليم المتوقع</label><input type="date" id="o-delivery"></div>
       </div>
       <div class="fg fg3" style="margin-top:12px">
-        <div class="field"><label>المشروع (اختياري)</label><input type="text" list="projects-datalist" id="o-project" placeholder="اختر من مشاريعكم أو اكتب اسماً جديداً"></div>
+        <div class="field"><label>المشروع (اختياري، للعلم فقط)</label><input type="text" list="projects-datalist" id="o-project" placeholder="لأي مشروع هذه المواد؟" oninput="poDirectSync()"></div>
         <datalist id="projects-datalist"></datalist>
         <div class="field"><label>طريقة الدفع</label>
           <select id="o-payment"><option>نقداً فوراً</option><option>50% مقدم والباقي عند الاستلام</option><option>آجل 30 يوم</option></select>
@@ -1149,6 +1149,10 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
             <option value="مستلم">مستلم (يحدّث المخزون فوراً)</option>
           </select>
         </div>
+      </div>
+      <div id="o-project-hint" class="alert al-info hidden" style="margin-top:12px;font-size:12px;display:block">
+        <div id="o-project-hint-text"></div>
+        <label id="o-direct-wrap" style="display:flex;gap:8px;align-items:center;margin-top:6px;font-weight:700;cursor:pointer"><input type="checkbox" id="o-direct" style="width:18px;height:18px"> استلام وصرف مباشر: البضاعة تذهب من المورد إلى الموقع، فتُصرف كلها للمشروع عند الاستلام</label>
       </div>
       <div class="po-items" style="margin-top:14px">
         <div class="po-header-row si5"><div>الصنف</div><div>الكمية</div><div>الوحدة</div><div>سعر الوحدة</div><div>الإجمالي</div><div></div></div>
@@ -5487,13 +5491,17 @@ function renderInvReports() {
   const projTbody = document.getElementById('rep-projects-tbody');
   if (projTbody) {
     const projMap = {};
-    db.orders.filter(o=>o.project).forEach(o=>{
+    db.orders.filter(orderChargesProject).forEach(o=>{
       if (!projMap[o.project]) projMap[o.project] = {items:new Set(), qty:0, cost:0};
       o.items.forEach(i=>{ const un=(o.unused||[]).find(u=>u.item===i.item); const q=Math.max(0,i.qty-(un?un.qty:0)); projMap[o.project].items.add(i.item); projMap[o.project].qty += q; projMap[o.project].cost += q*i.price; });
     });
     db.invoices.filter(i=>i.project).forEach(inv=>{
       if (!projMap[inv.project]) projMap[inv.project] = {items:new Set(), qty:0, cost:0};
       inv.items.forEach(i=>{ projMap[inv.project].items.add(i.item); projMap[inv.project].qty += i.qty; projMap[inv.project].cost += i.qty*i.cost; });
+    });
+    db.transactions.filter(t=>t.issueId && t.project).forEach(t=>{
+      const m = projMap[t.project] || (projMap[t.project] = {items:new Set(), qty:0, cost:0});
+      m.items.add(t.itemName); m.qty += t.qty||0; m.cost += (t.qty||0)*(t.price||0);
     });
     const rows = Object.entries(projMap).sort((a,b)=>b[1].cost-a[1].cost);
     projTbody.innerHTML = rows.length===0
@@ -6309,6 +6317,16 @@ async function saveOrder() {
   const status = document.getElementById('o-status').value;
   const date = document.getElementById('o-date').value || today();
   const editId = document.getElementById('o-edit-id').value ? parseInt(document.getElementById('o-edit-id').value) : null;
+  const project = document.getElementById('o-project').value.trim();
+  const prevOrder = editId ? db.orders.find(o => o.id === editId) : null;
+  const legacy = !!prevOrder && orderChargesProject(prevOrder) && !!project;   // an old order keeps its old treatment: its cost must not vanish from the project
+  const direct = !legacy && !!project && document.getElementById('o-direct').checked;
+  if (editId && orderDirectRows(editId).some(t => t.returned > 0)) {
+    alert('⚠️ جزء من مواد هذا الأمر أُرجع من المشروع إلى المخزن، وتعديل الأمر يُضيّع هذا الإرجاع.\n\nألغِ عملية الصرف أولاً من «المخزون ← صرف لمشروع»، ثم عدّل الأمر.');
+    return;
+  }
+  if (direct && !db.projects.find(p => p.name === project)
+      && !confirm(`لا يوجد مشروع بالاسم "${project}".\n\nستُصرف المواد لهذا الاسم ولن تصل تكلفتها إلى أي مشروع. المتابعة على أي حال؟`)) return;
   let payAccount = '';
   if (status === 'مستلم') {
     const prevO = editId ? db.orders.find(o => o.id === editId) : null;
@@ -6332,7 +6350,7 @@ async function saveOrder() {
     supplierName: db.suppliers.find(s=>s.id===supId)?.name||'',
     date,
     delivery: document.getElementById('o-delivery').value,
-    project: document.getElementById('o-project').value.trim(),
+    project,
     payment: document.getElementById('o-payment').value,
     notes: document.getElementById('o-notes').value.trim(),
     // Dollars are frozen with the order so later rate changes never rewrite history
@@ -6344,9 +6362,11 @@ async function saveOrder() {
     status
   };
   if (payAccount) order.payAccount = payAccount;
+  if (!legacy) order.viaStock = true;
+  if (direct) order.directIssue = true;
   // keep the "unused by the project" record, clamped to what the edited lines still contain
   const keptUnused = prevUnused.map(u => { const ln = validItems.find(i => i.item === u.item); return ln ? { ...u, qty: Math.min(u.qty, ln.qty), price: ln.price } : null; }).filter(u => u && u.qty > 0);
-  if (keptUnused.length) order.unused = keptUnused;
+  if (legacy && keptUnused.length) order.unused = keptUnused;
   db.orders.push(order);
 
   // LIVE LINK: if received, immediately create matching stock-in transactions — no export needed
@@ -6368,6 +6388,7 @@ async function saveOrder() {
     // LIVE LINK: reflect cash payment in the accounting journal immediately
     addJournalEntry(`شراء مواد - ${order.supplierName}`, 'المخزون', payAccount || ACC_BANK, order.total, date, `أمر شراء #${String(order.id).slice(-4)}`);
     db.journal[db.journal.length-1].orderId = order.id;
+    if (direct) issueOrderDirect(order, date);
   }
 
   save();
@@ -6375,7 +6396,7 @@ async function saveOrder() {
   renderPoItems();
   document.getElementById('o-supplier').value='';
   document.getElementById('o-delivery').value='';
-  document.getElementById('o-project').value='';
+  document.getElementById('o-project').value=''; document.getElementById('o-direct').checked=false; poDirectSync();
   document.getElementById('o-notes').value='';
   document.getElementById('o-edit-id').value='';
   document.getElementById('o-edit-banner').classList.add('hidden');
@@ -6383,7 +6404,9 @@ async function saveOrder() {
   document.getElementById('o-save-btn').innerHTML = '<svg class="ic"><use href="#i-check"/></svg> حفظ أمر الشراء';
   refreshAll();
   logActivity(editId?'تعديل أمر شراء':'إنشاء أمر شراء', `${order.supplierName} — ${fmt(order.total,2)} د.ل`); save();
-  const baseMsg = editId ? '✅ تم تحديث أمر الشراء — المخزون والصندوق تعدّلا تلقائياً' : (status==='مستلم' ? '✅ تم حفظ الطلب وتحديث كميات المخزون فوراً!' : '✅ تم حفظ الطلب (سيُحدَّث المخزون عند تغيير الحالة إلى "مستلم")');
+  const projMsg = legacy || !project || status !== 'مستلم' ? '' : direct ? `\n\n• صُرفت المواد كلها لمشروع «${project}» وحُسبت عليه.`
+    : `\n\n• المواد الآن في المخزن ولم تُحسب على «${project}». سجّل خروجها من «المخزون ← صرف لمشروع».`;
+  const baseMsg = (editId ? '✅ تم تحديث أمر الشراء — المخزون والصندوق تعدّلا تلقائياً' : (status==='مستلم' ? '✅ تم حفظ الطلب وتحديث كميات المخزون فوراً!' : '✅ تم حفظ الطلب (سيُحدَّث المخزون عند تغيير الحالة إلى "مستلم")')) + projMsg;
   if (!editId && confirm(`${baseMsg}\n\nهل تريد إرسال قائمة المواد للمورد عبر واتساب الآن؟\n(بلا أسعار)`)) {
     sendSupplierRequestWhatsApp(order.id);
   } else if (editId) {
@@ -6391,10 +6414,68 @@ async function saveOrder() {
   }
 }
 
+// ═══ الشراء يدخل المخزن، والمشروع يُحمَّل عند الصرف فقط ═══
+// Orders saved before release 83 were charged to their project in full, and still are (viaStock is absent) so no
+// project's cost changes by itself. Every order saved from now on is viaStock: its project is a label, not a cost.
+function orderChargesProject(o) { return !!o.project && !o.viaStock; }
+function orderDirectRows(id) { return db.transactions.filter(t => t.directOrderId === id && t.issueId); }
+// «استلام وصرف مباشر»: the same records as «صرف لمشروع», at the order's own prices.
+// directOrderId (not orderId) ties them to the order: entries with orderId are left out of project costs.
+function issueOrderDirect(o, date) {
+  const issueId = Date.now(), ref = `أمر شراء #${String(o.id).slice(-4)}`;
+  let total = 0;
+  o.items.forEach((i, idx) => {
+    const item = findItemByName(i.item); if (!item || !(i.qty > 0)) return;
+    total += i.qty * (i.price||0);
+    db.transactions.push({ id: issueId + idx, itemId: item.id, itemName: item.name, type:'out', qty: i.qty, price: i.price||0, date,
+      notes: `صرف لمشروع ${o.project} — استلام وصرف مباشر (${ref})`, issueId, project: o.project, directOrderId: o.id });
+  });
+  if (r2c(total) <= 0) return;      // goods supplied free: quantities only
+  addJournalEntry(`صرف مواد - ${o.project}`, 'مصاريف مواد', 'المخزون', r2c(total), date, `استلام وصرف مباشر (${ref})`, o.project);
+  Object.assign(db.journal[db.journal.length-1], { issueId, directOrderId: o.id, locked: true });
+}
+// Received for this project but not issued to it yet, per item. A forgotten issue would show the project cheaper than it is.
+function projectUnissued(projectName) {
+  const need = {};
+  db.orders.filter(o => o.project === projectName && o.viaStock && o.status === 'مستلم').forEach(o => (o.items||[]).forEach(i => {
+    const k = (findItemByName(i.item)||{}).name || i.item, g = need[k] || (need[k] = { item: k, unit: i.unit||'', qty: 0, value: 0, since: o.date||'' });
+    if (String(o.date||'') < g.since) g.since = o.date||'';
+    g.qty += i.qty||0; g.value += (i.qty||0)*(i.price||0);
+    (db.purchaseReturns||[]).filter(r => r.orderId === o.id).forEach(r => (r.items||[]).filter(x => x.item === i.item).forEach(x => { g.qty -= x.qty||0; g.value -= (x.qty||0)*(x.price||0); }));
+  }));
+  return Object.values(need).map(g => {
+    const out = db.transactions.filter(t => t.issueId && t.project === projectName && t.itemName === g.item && String(t.date||'') >= g.since).reduce((s,t) => s + (t.qty||0), 0);
+    const left = g.qty - out;
+    return { item: g.item, unit: g.unit, left, value: g.qty > 0 ? left * g.value / g.qty : 0 };
+  }).filter(x => x.left > 0.001);
+}
+function poDirectSync() {
+  const box = document.getElementById('o-project-hint'), name = document.getElementById('o-project').value.trim();
+  const id = parseInt(document.getElementById('o-edit-id').value) || null, prev = id ? db.orders.find(o => o.id === id) : null;
+  const legacy = !!prev && orderChargesProject(prev);
+  box.style.display = name ? 'block' : 'none'; box.classList.toggle('hidden', !name);
+  document.getElementById('o-direct-wrap').style.display = legacy ? 'none' : 'flex';
+  document.getElementById('o-project-hint-text').textContent = legacy
+    ? 'أمر قديم محمَّل كله على المشروع، ويبقى كذلك بعد التعديل.'
+    : 'البضاعة تدخل المخزن، ولا يُحسب على المشروع إلا ما يُصرف له.';
+}
+function orderProjectNote(o) {
+  if (!o.project) return '';
+  const tag = (t, c) => `<div style="font-size:10px;font-weight:600;color:var(--${c})">${t}</div>`;
+  if (!o.viaStock) return tag('محمَّل كله على المشروع (قديم)', 'text2');
+  if (o.status !== 'مستلم') return o.directIssue ? tag('يُصرف مباشرة عند الاستلام', 'blue') : '';
+  if (orderDirectRows(o.id).length) return tag('صُرف مباشرة للمشروع', 'green');
+  const names = new Set((o.items||[]).map(i => (findItemByName(i.item)||{}).name || i.item));
+  if (projectUnissued(o.project).some(x => names.has(x.item))) return tag('في المخزن، لم يُصرف كله للمشروع', 'orange');
+  return tag('صُرف للمشروع', 'green');
+}
+
 function reverseOrderEffects(id) {
   const shortId = String(id).slice(-4);
   const hasTaggedTx = db.transactions.some(t => t.orderId === id);
   const hasTaggedJournal = db.journal.some(e => e.orderId === id);
+  db.transactions = db.transactions.filter(t => t.directOrderId !== id);
+  db.journal = db.journal.filter(e => e.directOrderId !== id);
 
   db.transactions = db.transactions.filter(t => {
     if (hasTaggedTx) return t.orderId !== id;
@@ -6601,6 +6682,8 @@ function editOrder(id) {
   document.getElementById('o-payment').value = o.payment;
   document.getElementById('o-notes').value = o.notes||'';
   document.getElementById('o-status').value = o.status;
+  document.getElementById('o-direct').checked = o.status === 'مستلم' ? orderDirectRows(id).length > 0 : !!o.directIssue;
+  poDirectSync();
   poItems = JSON.parse(JSON.stringify(o.items));
   renderPoItems();
   document.getElementById('o-edit-banner').classList.remove('hidden');
@@ -6616,7 +6699,7 @@ function cancelOrderEdit() {
   document.getElementById('o-edit-id').value='';
   document.getElementById('o-supplier').value='';
   document.getElementById('o-delivery').value='';
-  document.getElementById('o-project').value='';
+  document.getElementById('o-project').value=''; document.getElementById('o-direct').checked=false; poDirectSync();
   document.getElementById('o-notes').value='';
   document.getElementById('o-edit-banner').classList.add('hidden');
   document.getElementById('o-cancel-btn').classList.add('hidden');
@@ -6648,8 +6731,10 @@ async function markOrderReceived(id) {
   });
   addJournalEntry(`شراء مواد - ${o.supplierName}`, 'المخزون', acc, o.total, today(), `أمر شراء #${String(o.id).slice(-4)}`);
   db.journal[db.journal.length-1].orderId = o.id;
+  if (o.project && o.viaStock && o.directIssue) issueOrderDirect(o, today());
   save(); refreshAll();
-  alert(`✅ تم تحديث المخزون ${orderPayMsg(r)}`);
+  alert(`✅ تم تحديث المخزون ${orderPayMsg(r)}` + (!o.project || !o.viaStock ? '' : o.directIssue ? `\n\nوصُرفت المواد كلها لمشروع «${o.project}».`
+    : `\n\nالمواد في المخزن ولم تُحسب على «${o.project}». سجّل خروجها من «المخزون ← صرف لمشروع».`));
 }
 let ounLines = [];
 function openOrderUnusedModal(id) {
@@ -6708,14 +6793,14 @@ function renderOrders() {
     <td style="font-weight:700">#${String(o.id).slice(-4)}</td>
     <td style="white-space:nowrap">${o.date}</td>
     <td style="font-weight:700">${o.supplierName}</td>
-    <td style="font-size:11px;color:${o.project?'var(--navy)':'var(--text2)'};font-weight:${o.project?'700':'400'}">${o.project||'—'}</td>
+    <td style="font-size:11px;color:${o.project?'var(--navy)':'var(--text2)'};font-weight:${o.project?'700':'400'}">${o.project?esc(o.project):'—'}${orderProjectNote(o)}</td>
     <td style="text-align:center">${o.items.length}</td>
     <td style="font-weight:700;color:var(--green)">${fmt(o.total)} د.ل${supOrderUsd(o)>0?`<div style="font-size:10px;font-weight:600;color:var(--blue)">$ ${fmt(supOrderUsd(o),2)}</div>`:''}</td>
     <td>${o.status==='مستلم'?'<span class="badge b-received">✅ مستلم</span>':`<button class="btn btn-teal btn-sm" onclick="markOrderReceived(${o.id})">تأكيد الاستلام</button>`}</td>
     <td><div style="display:flex;gap:4px">
       <button class="btn btn-blue btn-sm" onclick="editOrder(${o.id})" title="تعديل"><svg class="ic"><use href="#i-pencil"/></svg> </button>
       ${o.status==='مستلم'?`<button class="btn btn-orange btn-sm" onclick="openPurchaseReturnModal(${o.id})" title="تسجيل مرتجع"><svg class="ic"><use href="#i-refresh"/></svg> </button>`:''}
-      ${o.project?`<button class="btn btn-teal btn-sm" onclick="openOrderUnusedModal(${o.id})" title="كمية لم يستهلكها المشروع — تُخصم من تكلفته وتبقى في المخزون"><svg class="ic"><use href="#i-hardhat"/></svg> </button>`:''}
+      ${orderChargesProject(o)?`<button class="btn btn-teal btn-sm" onclick="openOrderUnusedModal(${o.id})" title="كمية لم يستهلكها المشروع — تُخصم من تكلفته وتبقى في المخزون"><svg class="ic"><use href="#i-hardhat"/></svg> </button>`:''}
       <button class="btn btn-green btn-sm" onclick="sendSupplierRequestWhatsApp(${o.id})" title="إرسال طلب المواد واتساب (بلا أسعار)"><svg class="ic"><use href="#i-phone"/></svg> </button>
       <button class="btn btn-navy btn-sm" onclick="copySupplierRequest(${o.id})" title="نسخ طلب المواد (بلا أسعار)"><svg class="ic"><use href="#i-clipboard"/></svg> </button>
       <button class="btn btn-blue btn-sm" onclick="printSupplierRequest(${o.id},true)" title="طباعة طلب مواد (بلا أسعار)"><svg class="ic"><use href="#i-package"/></svg> </button>
@@ -10374,7 +10459,7 @@ function collectIntegrityFindings() {
     if (q < -0.001) add('خطير','المخزون',`${it.name}: كمية سالبة (${q})`,'سجّل شراءً ناقصاً أو راجع الصرف');
   });
   const issues = {}; db.transactions.filter(t=>t.issueId).forEach(t => issues[t.issueId] = (issues[t.issueId]||0) + t.qty*(t.price||0));
-  Object.entries(issues).forEach(([id,val]) => { if (!J.some(e=>String(e.issueId)===String(id))) add('خطير','المخزون',`صرف لمشروع بقيمة ${fmt(val,2)} بلا قيد تكلفة في الدفتر`); });
+  Object.entries(issues).forEach(([id,val]) => { if (val > 0.005 && !J.some(e=>String(e.issueId)===String(id))) add('خطير','المخزون',`صرف لمشروع بقيمة ${fmt(val,2)} بلا قيد تكلفة في الدفتر`); });
   // 11) Journal integrity
   {
     const nums = J.map(e=>e.num); if (new Set(nums).size !== nums.length) add('خطير','الدفتر','أرقام قيود مكررة');
@@ -10820,11 +10905,11 @@ function calcProjectOpeningCost(projectName) {
   const p = db.projects.find(pr=>pr.name===projectName);
   return (p && p.openingCost) ? p.openingCost : 0;
 }
-// An order tagged to a project is charged to it in full — unless part of the goods was never used there.
+// Orders saved before release 83 only (see orderChargesProject): the order is charged to it in full — unless part of the goods was never used there.
 // That surplus stays in the warehouse (it entered stock when the order was received), so it comes off the
 // project's cost instead of being charged twice. o.unused = [{item, qty, price, unit}]
 function orderUnusedValue(o) { return (o.unused||[]).reduce((s,u)=>s+(u.qty||0)*(u.price||0), 0); }
-function orderProjectCost(o) { return Math.max(0, (o.total||0) - orderUnusedValue(o)); }
+function orderProjectCost(o) { return !orderChargesProject(o) ? 0 : Math.max(0, (o.total||0) - orderUnusedValue(o)); }
 
 function calcProjectMaterialsCost(projectName) {
   const fromOrders = db.orders.filter(o=>o.project===projectName).reduce((s,o)=>s+orderProjectCost(o),0);
@@ -11178,7 +11263,7 @@ function collectProjectMaterials(projectName) {
   const retQ = {}, retWhy = {};
   (db.purchaseReturns||[]).forEach(r => { if (!r.orderId) return; retWhy[r.orderId] = r.reason || retWhy[r.orderId];
     (r.items||[]).forEach(it => { const k = r.orderId + '|' + it.item; retQ[k] = (retQ[k]||0) + (+it.qty||0); }); });
-  db.orders.filter(o=>o.project===projectName).forEach(o=>{
+  db.orders.filter(o=>o.project===projectName && orderChargesProject(o)).forEach(o=>{
     const lbl = 'طلبية '+(o.supplierName||'مورد');
     // net of returns: a line sent back in full is not material used on the project
     const its = (Array.isArray(o.items) ? o.items : []).map(it => {
@@ -11266,7 +11351,7 @@ function collectProjectMaterials(projectName) {
     orphans[name] = orphans[name] || { amount:0, what:new Set() };
     orphans[name].amount += amt; orphans[name].what.add(what);
   };
-  db.orders.forEach(o=>addOrphan(o.project, o.total||0, 'طلبية'));
+  db.orders.filter(orderChargesProject).forEach(o=>addOrphan(o.project, o.total||0, 'طلبية'));
   db.transactions.filter(t=>t.issueId).forEach(t=>addOrphan(t.project, (t.qty||0)*(t.price||0), 'صرف مخزني'));
   db.journal.filter(e=>!e.invoiceId && !e.orderId && isProjectCostEntry(e) && classifyCostAccount(e.debit)==='materials').forEach(e=>addOrphan(e.project, e.amount||0, 'قيد'));
   const orphanList = Object.keys(orphans).map(n=>({ name:n, amount:orphans[n].amount, what:[...orphans[n].what].join('، ') }));
@@ -11304,6 +11389,9 @@ function showProjectMaterials(projectName) {
   const warn = [];
   if (Math.abs(m.total - m.cardTotal) > 0.5) warn.push('⚠️ إجمالي هذا السجل ('+fmt(m.total,2)+') يختلف عن رقم "مواد" في بطاقة المشروع ('+fmt(m.cardTotal,2)+') — أبلغ المطوّر.');
   if (m.doubleRisk) warn.push('⚠️ الأصناف التالية موجودة في طلبية مورد <b>وفي</b> صرف من المخزون معاً: '+m.doubleItems.map(esc).join('، ')+'. إن كانت نفس البضاعة فهي محسوبة مرتين في تكلفة المشروع.');
+  const notOut = projectUnissued(projectName);
+  if (notOut.length) warn.push('📦 مواد اشتُريت لهذا المشروع ولم يُسجَّل صرفها له، فهي غير محسوبة في تكلفته (نحو '+fmt(notOut.reduce((t,x)=>t+x.value,0),2)+' د.ل): '
+    + notOut.map(x=>esc(x.item)+' × <bdi>'+fmt(x.left,2).replace(/\.00$/,'')+'</bdi> '+esc(x.unit)).join('، ')+'. إن خرجت من المخزن فسجّلها من «صرف لمشروع».');
   m.orphanList.forEach(o=>warn.push('🔎 سجلات مواد باسم «'+esc(o.name)+'» ('+o.what+'، '+fmt(o.amount,2)+' د.ل) لا يطابق اسمها أي مشروع، وقد تخصّ هذا المشروع — لذلك لا تظهر هنا ولا في تكلفته.'));
   if (m.manual.length) warn.push('ℹ️ للمشروع قائمة مواد يدوية ('+m.manual.length+' بنود) أُدخلت من "تعديل المشروع" لكشف مصروفات التنفيذ، وهي غير محسوبة في إجمالي هذا السجل.');
   document.getElementById('pm-content').innerHTML =
@@ -11357,7 +11445,7 @@ function pmxCollect(from, to) {
   const inRange = r => { const d = String(r.date || '').slice(0, 10); return (!from || d >= from) && (!to || (d && d <= to)); };
   const real = new Set(db.projects.map(p => p.name));
   // material filed under a name that matches no project must still show up in a product search
-  const stray = [...new Set([...db.orders, ...db.transactions.filter(t => t.issueId), ...db.invoices].map(x => x.project).filter(n => n && !real.has(n)))];
+  const stray = [...new Set([...db.orders.filter(orderChargesProject), ...db.transactions.filter(t => t.issueId), ...db.invoices].map(x => x.project).filter(n => n && !real.has(n)))];
   return [...db.projects, ...stray.map(name => ({ name, stray: true }))].map(p => {
     const m = collectProjectMaterials(p.name), prods = {}, undated = [];
     const add = (r, name, manual) => {
@@ -12367,7 +12455,7 @@ function printProjectSummary(projectName, withLetterhead=true) {
   });
 
   // Itemized materials from purchase orders
-  const orderRows = db.orders.filter(o=>o.project===projectName);
+  const orderRows = db.orders.filter(o=>o.project===projectName && orderChargesProject(o));
   // Itemized materials from sales invoices
   const invoiceRows = db.invoices.filter(i=>i.project===projectName);
   // Itemized other manual journal entries
