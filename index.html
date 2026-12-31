@@ -788,7 +788,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 81</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 82</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -4501,6 +4501,9 @@ function printQuoteById(id, withLetterhead=true) {
 // ═══════════════════════════════════════
 // SUPPLIER REQUEST — quantities only, no prices (for WhatsApp)
 // ═══════════════════════════════════════
+// Shared by the WhatsApp text and the printed sheet so both always show the same number.
+// Not fmt(): it rounded 2.5 to 3, and its "1.500" can be read as one and a half.
+function supplierQty(q) { return String(Math.round(q * 100) / 100); }
 function buildSupplierRequestText(id) {
   const o = db.orders.find(x=>x.id===id);
   if (!o) return '';
@@ -4512,13 +4515,11 @@ function buildSupplierRequestText(id) {
   // - "1-" and not "1." because WhatsApp turns "1." into its own list format.
   const RLM = '\u200F', LRM = '\u200E';
   const dmy = d => /^\d{4}-\d{2}-\d{2}$/.test(d||'') ? d.split('-').reverse().join('/') : (d||'');
-  // Not fmt(): it rounded 2.5 to 3, and its "1.500" can be read as one and a half.
-  const qty = q => String(Math.round(q * 100) / 100);
   const itemLines = [];
   items.forEach((i,n)=>{
     const name = i.item.trim().replace(/\s+/g,' ').replace(/\*/g,'×');
     itemLines.push(`${RLM}${n+1}- *${name}${/[\u0600-\u06FFA-Za-z0-9)]$/.test(name) ? '' : LRM}*`);
-    itemLines.push(`الكمية: *${`${qty(i.qty)} ${i.unit||''}`.trim()}*`, '');
+    itemLines.push(`الكمية: *${`${supplierQty(i.qty)} ${i.unit||''}`.trim()}*`, '');
   });
 
   const lines = [
@@ -4576,7 +4577,7 @@ function printSupplierRequest(id, withLetterhead=true) {
 
     <h2>📦 المواد المطلوبة</h2>
     <table><thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>الوحدة</th></tr></thead>
-    <tbody>${items.map((i,n)=>`<tr><td>${n+1}</td><td><b>${i.item}</b></td><td style="font-weight:700">${fmt(i.qty,0)}</td><td>${i.unit||'—'}</td></tr>`).join('')}
+    <tbody>${items.map((i,n)=>`<tr><td>${n+1}</td><td><b>${i.item}</b></td><td style="font-weight:700">${supplierQty(i.qty)}</td><td>${i.unit||'—'}</td></tr>`).join('')}
     <tr class="tr"><td colspan="2">إجمالي عدد الأصناف</td><td colspan="2">${items.length}</td></tr></tbody></table>
 
     ${o.notes?`<h2>📝 ملاحظات</h2><p style="font-size:13px">${o.notes}</p>`:''}
