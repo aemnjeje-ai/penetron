@@ -788,7 +788,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
     <div style="width:6px;height:32px;background:var(--gold);flex-shrink:0"></div>
     <div>
       <h1>بنترون الجبل الأخضر</h1>
-      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 83</span></p>
+      <p>نظام ERP — إدارة متكاملة للأعمال <span id="app-ver" style="opacity:.7;font-size:10px">• إصدار 85</span></p>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
@@ -1976,6 +1976,7 @@ h2 .ic,h3 .ic,.card-title .ic{color:var(--gold);width:1.15em;height:1.15em;margi
         <div class="type-card" data-debit="مصاريف نقل وتنقل" data-credit="الصندوق" onclick="selectTypeCard(this)"><div class="tc-icon">🚚</div><div class="tc-label">نقل وتنقل</div></div>
         <div class="type-card" data-debit="مصاريف الأجور" data-credit="الصندوق" onclick="selectTypeCard(this)"><div class="tc-icon">👷</div><div class="tc-label">أجور</div></div>
         <div class="type-card" data-debit="مصاريف عامة" data-credit="الصندوق" onclick="selectTypeCard(this)"><div class="tc-icon">📋</div><div class="tc-label">مصاريف عامة</div></div>
+        <div class="type-card" data-debit="مصاريف عامة" data-credit="الصندوق" data-desc="إيجار مقر الشركة" onclick="selectTypeCard(this)"><div class="tc-icon">🏢</div><div class="tc-label">إيجار المقر</div></div>
         <div class="type-card" data-debit="مصاريف اتصالات" data-credit="الصندوق" onclick="selectTypeCard(this)"><div class="tc-icon">📱</div><div class="tc-label">اتصالات</div></div>
         <div class="type-card" data-debit="سلف العاملين" data-credit="الصندوق" onclick="selectTypeCard(this)"><div class="tc-icon">🤝</div><div class="tc-label">سلفة عامل</div></div>
         <div class="type-card" data-debit="مصاريف عمولات وتحويلات" data-credit="الصندوق" onclick="selectTypeCard(this)"><div class="tc-icon">💱</div><div class="tc-label">عمولة تحويل</div></div>
@@ -6415,7 +6416,7 @@ async function saveOrder() {
 }
 
 // ═══ الشراء يدخل المخزن، والمشروع يُحمَّل عند الصرف فقط ═══
-// Orders saved before release 83 were charged to their project in full, and still are (viaStock is absent) so no
+// Orders saved before release 85 were charged to their project in full, and still are (viaStock is absent) so no
 // project's cost changes by itself. Every order saved from now on is viaStock: its project is a label, not a cost.
 function orderChargesProject(o) { return !!o.project && !o.viaStock; }
 function orderDirectRows(id) { return db.transactions.filter(t => t.directOrderId === id && t.issueId); }
@@ -10568,9 +10569,11 @@ function selectTypeCard(el) {
   const credit = el.getAttribute('data-credit');
   document.getElementById('j-debit').value = debit;
   document.getElementById('j-credit').value = credit;
-  const dsc = el.getAttribute('data-desc');
-  if (dsc && !document.getElementById('j-desc').value.trim()) document.getElementById('j-desc').value = dsc;
-  document.getElementById('j-desc').focus();
+  // A ready-made description belongs to its card: switching cards replaces it, but text the user typed is kept
+  const dEl = document.getElementById('j-desc'), cur = dEl.value.trim();
+  const ready = [...document.querySelectorAll('.type-card[data-desc]')].map(c => c.getAttribute('data-desc'));
+  if (!cur || ready.includes(cur)) dEl.value = el.getAttribute('data-desc') || '';
+  dEl.focus();
   applyJournalAccount();
 }
 
@@ -10905,7 +10908,7 @@ function calcProjectOpeningCost(projectName) {
   const p = db.projects.find(pr=>pr.name===projectName);
   return (p && p.openingCost) ? p.openingCost : 0;
 }
-// Orders saved before release 83 only (see orderChargesProject): the order is charged to it in full — unless part of the goods was never used there.
+// Orders saved before release 85 only (see orderChargesProject): the order is charged to it in full — unless part of the goods was never used there.
 // That surplus stays in the warehouse (it entered stock when the order was received), so it comes off the
 // project's cost instead of being charged twice. o.unused = [{item, qty, price, unit}]
 function orderUnusedValue(o) { return (o.unused||[]).reduce((s,u)=>s+(u.qty||0)*(u.price||0), 0); }
